@@ -1,10 +1,13 @@
 // otp_screen.dart
-// OTP verification: 4 boxes + on-screen keypad. The 4th digit verifies on its own.
+// Second step of sign-in: authenticator app or WhatsApp code (6 boxes + keypad, the
+// last digit verifies on its own), or a recovery code.
 
 import 'package:erp_app/CONSTANT/app_status_bar.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
+import 'package:erp_app/common/widget/app_text_field.dart';
+import 'package:erp_app/common/widget/primary_button.dart';
 import 'package:erp_app/common/widget/responsive_center.dart';
-import 'package:erp_app/credential/Login/viewmodel/login_viewmodel.dart';
+import 'package:erp_app/credential/Login/viewmodel/mfa_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -14,7 +17,9 @@ class OtpScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final LoginViewModel vm = Get.find<LoginViewModel>();
+    final MfaViewModel vm = Get.isRegistered<MfaViewModel>()
+        ? Get.find<MfaViewModel>()
+        : Get.put(MfaViewModel());
     final b = AppBrand.of(context);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -40,7 +45,7 @@ class OtpScreen extends StatelessWidget {
                         ),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(12),
-                          onTap: vm.backFromOtp,
+                          onTap: vm.back,
                           child: SizedBox(
                             width: 40,
                             height: 40,
@@ -54,7 +59,7 @@ class OtpScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        'OTP verification',
+                        'Two-step sign-in',
                         style: b.font(size: 16, weight: FontWeight.w700),
                       ),
                     ],
@@ -75,82 +80,21 @@ class OtpScreen extends StatelessWidget {
                                   24,
                                   8,
                                 ),
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      'Enter verification code',
-                                      textAlign: TextAlign.center,
-                                      style: b.font(
-                                        size: 22,
-                                        weight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      'We have sent a 4-digit OTP to +91 ${vm.maskedMobile}',
-                                      textAlign: TextAlign.center,
-                                      style: b.font(
-                                        size: 13,
-                                        color: b.textMuted,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 26),
-                                    _OtpBoxes(vm: vm, brand: b),
-                                    const SizedBox(height: 20),
-                                    Wrap(
-                                      alignment: WrapAlignment.center,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        Text(
-                                          "Didn't receive the OTP? ",
-                                          style: b.font(
-                                            size: 13,
-                                            color: b.textMuted,
-                                          ),
-                                        ),
-                                        InkWell(
-                                          onTap: vm.resendOtp,
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                          child: Container(
-                                            constraints: const BoxConstraints(
-                                              minHeight: 28,
-                                            ),
-                                            alignment: Alignment.center,
-                                            child: Text(
-                                              'Resend OTP',
-                                              style: b.font(
-                                                size: 13,
-                                                weight: FontWeight.w600,
-                                                color: b.brand,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      'Demo: any 4 digits work',
-                                      style: b.font(
-                                        size: 12,
-                                        color: b.textMuted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                child: Obx(() => _Prompt(vm: vm, brand: b)),
                               ),
                               const Spacer(),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  24,
-                                  16,
-                                  24,
-                                  28,
-                                ),
-                                child: _Keypad(vm: vm, brand: b),
+                              Obx(
+                                () => vm.isRecovery
+                                    ? const SizedBox.shrink()
+                                    : Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          24,
+                                          16,
+                                          24,
+                                          28,
+                                        ),
+                                        child: _Keypad(vm: vm, brand: b),
+                                      ),
                               ),
                             ],
                           ),
@@ -168,8 +112,106 @@ class OtpScreen extends StatelessWidget {
   }
 }
 
+/// Method choice, instructions and the code itself.
+class _Prompt extends StatelessWidget {
+  final MfaViewModel vm;
+  final AppBrand brand;
+
+  const _Prompt({required this.vm, required this.brand});
+
+  @override
+  Widget build(BuildContext context) {
+    final b = brand;
+    final method = vm.method.value;
+    final sentTo = vm.sentTo.value;
+    final text = switch (method) {
+      'whatsapp' =>
+        sentTo.isEmpty
+            ? 'Send a code on WhatsApp to ${vm.whatsappTo}'
+            : 'We sent a code on WhatsApp to $sentTo',
+      'recovery' => 'Enter one of the recovery codes you saved',
+      _ => 'Enter the 6-digit code from your authenticator app',
+    };
+    return Column(
+      children: [
+        if (vm.methods.length > 1) ...[
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final m in vm.methods)
+                ChoiceChip(
+                  label: Text(MfaViewModel.label(m)),
+                  selected: m == method,
+                  onSelected: (_) => vm.choose(m),
+                  showCheckmark: false,
+                  selectedColor: b.tint(0.20),
+                  backgroundColor: b.surface,
+                  side: BorderSide(color: b.tint(0.20)),
+                  labelStyle: b.font(size: 13, weight: FontWeight.w600),
+                ),
+            ],
+          ),
+          const SizedBox(height: 18),
+        ],
+        Text(
+          'Enter verification code',
+          textAlign: TextAlign.center,
+          style: b.font(size: 22, weight: FontWeight.w700),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: b.font(size: 13, color: b.textMuted),
+        ),
+        const SizedBox(height: 26),
+        if (vm.isRecovery) ...[
+          AppTextField(
+            controller: vm.recoveryController,
+            hint: 'Recovery code',
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => vm.verify(),
+          ),
+          const SizedBox(height: 16),
+          PrimaryButton(
+            label: 'Verify & sign in',
+            isLoading: vm.isLoading.value,
+            onPressed: vm.verify,
+          ),
+        ] else ...[
+          _OtpBoxes(vm: vm, brand: b),
+          const SizedBox(height: 20),
+          if (vm.isLoading.value)
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: b.brand,
+              ),
+            )
+          else if (method == 'whatsapp')
+            TextButton(
+              onPressed: vm.sendCode,
+              child: Text(
+                sentTo.isEmpty ? 'Send code' : 'Send code again',
+                style: b.font(
+                  size: 13,
+                  weight: FontWeight.w600,
+                  color: b.brand,
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
 class _OtpBoxes extends StatelessWidget {
-  final LoginViewModel vm;
+  final MfaViewModel vm;
   final AppBrand brand;
 
   const _OtpBoxes({required this.vm, required this.brand});
@@ -183,13 +225,13 @@ class _OtpBoxes extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          children: List.generate(LoginViewModel.otpLength, (i) {
+          children: List.generate(MfaViewModel.codeLength, (i) {
             final active = i == code.length;
             return Container(
-              width: 56,
-              height: 60,
+              width: 46,
+              height: 56,
               margin: EdgeInsets.only(
-                right: i == LoginViewModel.otpLength - 1 ? 0 : 12,
+                right: i == MfaViewModel.codeLength - 1 ? 0 : 8,
               ),
               decoration: BoxDecoration(
                 color: b.surface,
@@ -214,7 +256,7 @@ class _OtpBoxes extends StatelessWidget {
 
 /// 1–9, blank, 0, delete — 3 columns.
 class _Keypad extends StatelessWidget {
-  final LoginViewModel vm;
+  final MfaViewModel vm;
   final AppBrand brand;
 
   const _Keypad({required this.vm, required this.brand});

@@ -49,6 +49,53 @@ class LoginRepository {
         await _api.post(ApiUrl.login, request.toJson()),
       );
 
+  /// Second step: send a WhatsApp code.
+  Future<CodeSentModel> sendMfaCode(String pendingToken) async =>
+      CodeSentModel.fromJson(
+        await _api.post(ApiUrl.mfaSend, {'pendingToken': pendingToken}),
+      );
+
+  /// Second step: check the code; the answer is a session.
+  Future<LoginResponseModel> verifyMfaCode(
+    MfaVerifyRequestModel request,
+  ) async => LoginResponseModel.fromJson(
+    await _api.post(ApiUrl.mfaVerify, request.toJson()),
+  );
+
+  /// First-time setup: the key for an authenticator app.
+  Future<TotpSetupModel> startTotpSetup(MfaSetupRequestModel request) async =>
+      TotpSetupModel.fromJson(
+        await _api.post(ApiUrl.mfaSetup, request.toJson()),
+      );
+
+  /// First-time setup: send a WhatsApp code.
+  Future<CodeSentModel> startWhatsappSetup(
+    MfaSetupRequestModel request,
+  ) async => CodeSentModel.fromJson(
+    await _api.post(ApiUrl.mfaSetup, request.toJson()),
+  );
+
+  /// First-time setup: confirm the code; the answer is a session and recovery codes.
+  Future<LoginResponseModel> confirmMfaSetup(
+    MfaSetupRequestModel request,
+  ) async => LoginResponseModel.fromJson(
+    await _api.post(ApiUrl.mfaSetup, request.toJson()),
+  );
+
+  /// E-mail a reset code to the user.
+  Future<MessageResponseModel> forgotPassword(
+    ForgotPasswordRequestModel request,
+  ) async => MessageResponseModel.fromJson(
+    await _api.post(ApiUrl.forgotPassword, request.toJson()),
+  );
+
+  /// Set a new password with that code.
+  Future<MessageResponseModel> resetPassword(
+    ResetPasswordRequestModel request,
+  ) async => MessageResponseModel.fromJson(
+    await _api.post(ApiUrl.resetPassword, request.toJson()),
+  );
+
   /// This phone's details. [installId] is made once per install.
   Future<DeviceModel> device(String installId) async {
     var name = defaultTargetPlatform.name;

@@ -54,12 +54,30 @@ class LoginResponseModel {
   final UserModel user;
   final List<CompanyModel> companies;
 
+  // Second step
+  final String pendingToken;
+  final List<String> methods;
+  final String whatsappTo;
+  final bool whatsappAvailable;
+  final bool recoveryAvailable;
+  final String message;
+
+  /// Sent once, after the second step is set up.
+  final List<String> recoveryCodes;
+
   LoginResponseModel({
     required this.token,
     required this.expiresAt,
     required this.mfaStep,
     required this.user,
     required this.companies,
+    this.pendingToken = '',
+    this.methods = const [],
+    this.whatsappTo = '',
+    this.whatsappAvailable = false,
+    this.recoveryAvailable = false,
+    this.message = '',
+    this.recoveryCodes = const [],
   });
 
   factory LoginResponseModel.fromJson(Map<String, dynamic> json) =>
@@ -73,6 +91,15 @@ class LoginResponseModel {
         companies: [
           for (final c in json['companies'] as List? ?? const [])
             CompanyModel.fromJson(Map<String, dynamic>.from(c as Map)),
+        ],
+        pendingToken: json['pendingToken']?.toString() ?? '',
+        methods: [for (final m in json['methods'] as List? ?? const []) '$m'],
+        whatsappTo: json['whatsappTo']?.toString() ?? '',
+        whatsappAvailable: json['whatsappAvailable'] == true,
+        recoveryAvailable: json['recoveryAvailable'] == true,
+        message: json['message']?.toString() ?? '',
+        recoveryCodes: [
+          for (final c in json['recoveryCodes'] as List? ?? const []) '$c',
         ],
       );
 }
@@ -89,4 +116,46 @@ class RefreshResponseModel {
         token: json['token']?.toString() ?? '',
         expiresAt: json['expiresAt']?.toString() ?? '',
       );
+}
+
+/// Answer of the two password calls: words to show.
+class MessageResponseModel {
+  final String message;
+
+  MessageResponseModel({required this.message});
+
+  factory MessageResponseModel.fromJson(Map<String, dynamic> json) =>
+      MessageResponseModel(message: json['message']?.toString() ?? '');
+}
+
+/// A WhatsApp code was sent.
+class CodeSentModel {
+  final String codeId;
+  final String sentTo;
+
+  CodeSentModel({required this.codeId, required this.sentTo});
+
+  factory CodeSentModel.fromJson(Map<String, dynamic> json) => CodeSentModel(
+    codeId: json['codeId']?.toString() ?? '',
+    sentTo: json['sentTo']?.toString() ?? '',
+  );
+}
+
+/// What an authenticator app needs.
+class TotpSetupModel {
+  final String qr;
+  final String manualKey;
+  final String account;
+
+  TotpSetupModel({
+    required this.qr,
+    required this.manualKey,
+    required this.account,
+  });
+
+  factory TotpSetupModel.fromJson(Map<String, dynamic> json) => TotpSetupModel(
+    qr: json['qr']?.toString() ?? '',
+    manualKey: json['manualKey']?.toString() ?? '',
+    account: json['account']?.toString() ?? '',
+  );
 }

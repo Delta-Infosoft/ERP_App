@@ -1,7 +1,9 @@
 // app_routes.dart
 import 'package:erp_app/approvals/view/approval_detail_screen.dart';
 import 'package:erp_app/approvals/view/approval_list_screen.dart';
+import 'package:erp_app/credential/Login/view/forgot_password_screen.dart';
 import 'package:erp_app/credential/Login/view/login_screen.dart';
+import 'package:erp_app/credential/Login/view/mfa_setup_screen.dart';
 import 'package:erp_app/entry/view/entry_denied_screen.dart';
 import 'package:erp_app/entry/view/entry_done_screen.dart';
 import 'package:erp_app/entry/view/entry_form_screen.dart';
@@ -20,6 +22,8 @@ class AppRoutes {
   static const String splash = '/';
   static const String login = '/login';
   static const String otp = '/otp';
+  static const String mfaSetup = '/mfa_setup';
+  static const String forgotPassword = '/forgot_password';
   static const String home = '/home';
   static const String approvalList = '/approval_list';
   static const String approvalDetail = '/approval_detail';
@@ -47,6 +51,16 @@ class AppRoutes {
     GetPage(
       name: otp,
       page: () => const OtpScreen(),
+      transition: Transition.rightToLeftWithFade,
+    ),
+    GetPage(
+      name: forgotPassword,
+      page: () => const ForgotPasswordScreen(),
+      transition: Transition.rightToLeftWithFade,
+    ),
+    GetPage(
+      name: mfaSetup,
+      page: () => const MfaSetupScreen(),
       transition: Transition.rightToLeftWithFade,
     ),
     GetPage(

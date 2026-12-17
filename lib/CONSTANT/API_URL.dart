@@ -16,6 +16,13 @@ class ApiUrl {
 
   // Auth
   static String get login => '$baseUrl/api/mobile/v1/auth/login';
+  static String get mfaSend => '$baseUrl/api/mobile/v1/auth/mfa-send';
+  static String get mfaVerify => '$baseUrl/api/mobile/v1/auth/mfa-verify';
+  static String get mfaSetup => '$baseUrl/api/mobile/v1/auth/mfa-setup';
+  static String get forgotPassword =>
+      '$baseUrl/api/mobile/v1/auth/forgot-password';
+  static String get resetPassword =>
+      '$baseUrl/api/mobile/v1/auth/reset-password';
   static String get refresh => '$baseUrl/api/mobile/v1/auth/refresh';
   static String get logout => '$baseUrl/api/mobile/v1/auth/logout';
 

@@ -132,7 +132,9 @@ class LoginScreen extends StatelessWidget {
                         ),
                         child: Align(
                           alignment: Alignment.bottomCenter,
-                          child: LoginFooter(appVersion: vm.appVersion),
+                          child: Obx(
+                            () => LoginFooter(appVersion: vm.appVersion.value),
+                          ),
                         ),
                       ),
                     ),

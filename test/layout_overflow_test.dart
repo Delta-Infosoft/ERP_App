@@ -10,7 +10,8 @@ import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/credential/Login/view/login_screen.dart';
 import 'package:erp_app/credential/Login/view/otp_screen.dart';
-import 'package:erp_app/credential/Login/viewmodel/login_viewmodel.dart';
+import 'package:erp_app/credential/Login/model/login_response_model.dart';
+import 'package:erp_app/credential/Login/viewmodel/mfa_viewmodel.dart';
 import 'package:erp_app/home/view/home_screen.dart';
 import 'package:erp_app/home/viewmodel/home_viewmodel.dart';
 import 'package:erp_app/items/viewmodel/items_viewmodel.dart';
@@ -120,8 +121,17 @@ void main() {
 
       testWidgets('OTP — $label', (t) async {
         await _setUpApp();
-        final vm = Get.put(LoginViewModel());
-        vm.mobileController.text = '9825012345';
+        final vm = Get.put(
+          MfaViewModel(
+            step: LoginResponseModel.fromJson({
+              'mfaStep': 'challenge',
+              'pendingToken': 'p',
+              'methods': ['totp', 'whatsapp'],
+              'whatsappTo': '******2345',
+              'recoveryAvailable': true,
+            }),
+          ),
+        );
         vm.otp.value = '12';
         await _pump(t, const OtpScreen(), size, scale);
         await _scrollThrough(t, size);

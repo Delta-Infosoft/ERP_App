@@ -13,7 +13,9 @@ import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
+import 'package:erp_app/credential/Login/model/login_response_model.dart';
 import 'package:erp_app/credential/Login/repository/session_repository.dart';
+import 'package:erp_app/theme/viewmodel/theme_viewmodel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
@@ -45,6 +47,23 @@ class SessionViewModel extends GetxService with WidgetsBindingObserver {
 
   /// A sign-out is already running.
   bool _ending = false;
+
+  /// Keep the session of a finished sign-in (password, or second step).
+  Future<void> start(LoginResponseModel res, String client) async {
+    await PrefConfig.saveLoginSession(
+      token: res.token,
+      expiresAt: res.expiresAt,
+      userId: res.user.id,
+      userName: res.user.userName,
+      displayName: res.user.name,
+      role: res.user.role,
+      mobileNo: res.user.mobileNo,
+      companyName: res.companies.isEmpty ? client : res.companies.first.name,
+      finYearName: '',
+    );
+    // The theme set on the website, for the whole app.
+    await ThemeViewModel.to.refresh();
+  }
 
   @override
   void onInit() {

@@ -153,9 +153,11 @@ class ProfileScreen extends StatelessWidget {
                   bg: AppColors.badgeMuteBg,
                   fg: AppColors.badgeMuteText,
                   title: 'App version',
-                  trailing: Text(
-                    vm.appVersion,
-                    style: b.font(size: 12, color: b.textMuted),
+                  trailing: Obx(
+                    () => Text(
+                      vm.appVersion.value,
+                      style: b.font(size: 12, color: b.textMuted),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),

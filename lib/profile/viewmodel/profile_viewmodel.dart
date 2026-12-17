@@ -3,17 +3,29 @@
 
 import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
+import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/credential/Login/viewmodel/session_viewmodel.dart';
 import 'package:get/get.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class ProfileViewModel extends GetxController {
-  final String appVersion = '1.0.5';
+  /// From the installed app (pubspec version), empty until read.
+  final RxString appVersion = ''.obs;
   final String displayName = PrefConfig.displayName.isNotEmpty
       ? PrefConfig.displayName
       : 'User';
   final String companyName = PrefConfig.companyName;
   final String role = PrefConfig.userRole;
+
+  @override
+  void onInit() {
+    super.onInit();
+    AppErrorReporter.guard(() async {
+      final version = (await PackageInfo.fromPlatform()).version;
+      if (!isClosed) appVersion.value = version;
+    }, reason: 'App version');
+  }
 
   /// "+91 98250 12345"
   String get mobileText {

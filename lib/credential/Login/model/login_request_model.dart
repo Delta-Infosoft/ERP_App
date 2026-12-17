@@ -48,3 +48,84 @@ class LoginRequestModel {
     'device': device.toJson(),
   };
 }
+
+/// "E-mail a reset code".
+class ForgotPasswordRequestModel {
+  final String userName;
+
+  ForgotPasswordRequestModel({required this.userName});
+
+  Map<String, dynamic> toJson() => {'userName': userName};
+}
+
+/// "Set a new password with the code".
+class ResetPasswordRequestModel {
+  final String userName;
+  final String otp;
+  final String password;
+
+  ResetPasswordRequestModel({
+    required this.userName,
+    required this.otp,
+    required this.password,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'userName': userName,
+    'otp': otp,
+    'password': password,
+  };
+}
+
+/// "Check the code": [method] is totp, whatsapp or recovery.
+class MfaVerifyRequestModel {
+  final String pendingToken;
+  final String method;
+  final String code;
+
+  /// From "Send a WhatsApp code"; WhatsApp only.
+  final String codeId;
+  final DeviceModel device;
+
+  MfaVerifyRequestModel({
+    required this.pendingToken,
+    required this.method,
+    required this.code,
+    required this.device,
+    this.codeId = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+    'pendingToken': pendingToken,
+    'method': method,
+    'code': code,
+    if (codeId.isNotEmpty) 'codeId': codeId,
+    'device': device.toJson(),
+  };
+}
+
+/// "Set up the second step": [action] is totp-start, totp-confirm,
+/// whatsapp-start or whatsapp-confirm.
+class MfaSetupRequestModel {
+  final String pendingToken;
+  final String action;
+  final String code;
+  final String codeId;
+  final DeviceModel device;
+
+  MfaSetupRequestModel({
+    required this.pendingToken,
+    required this.action,
+    required this.device,
+    this.code = '',
+    this.codeId = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+    'pendingToken': pendingToken,
+    'action': action,
+    if (code.isNotEmpty) 'code': code,
+    if (codeId.isNotEmpty) 'codeId': codeId,
+    'device': device.toJson(),
+  };
+}
