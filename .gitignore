@@ -1,0 +1,21 @@
+# https://dart.dev/guides/libraries/private-files
+# Created by `dart pub`
+.dart_tool/
+
+# Flutter build output and tool files
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Editor and system files
+.idea/
+*.iml
+.DS_Store
+
+# Local screen recordings
+recordings/
+
+# Signing keys
+key.properties
+*.jks
+*.keystore

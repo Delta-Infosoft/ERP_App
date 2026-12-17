@@ -1,0 +1,127 @@
+// report_list_view.dart
+// Reports segment: report groups (FINANCIAL, SALES, …) with one row per report.
+
+import 'package:erp_app/CONSTANT/app_color.dart';
+import 'package:erp_app/CONSTANT/app_theme.dart';
+import 'package:erp_app/common/widget/app_icon.dart';
+import 'package:erp_app/common/widget/app_ui.dart';
+import 'package:erp_app/reports/model/report_group_model.dart';
+import 'package:flutter/material.dart';
+
+class ReportListView extends StatelessWidget {
+  final List<ReportGroupModel> groups;
+  final void Function(ReportGroupModel group, ReportItemModel report) onOpen;
+
+  const ReportListView({super.key, required this.groups, required this.onOpen});
+
+  static String iconOf(String id) => switch (id) {
+    'pl' => AppIcons.calc,
+    'bs' => AppIcons.ledger,
+    'tb' || 'daybook' => AppIcons.book,
+    'top10' || 'topsup' => AppIcons.users,
+    'outst' => AppIcons.coins,
+    'pendpo' => AppIcons.tag,
+    'stock' => AppIcons.stock,
+    'ageing' => AppIcons.box,
+    'reorder' => AppIcons.alert,
+    _ => AppIcons.file,
+  };
+
+  /// Tile colours cycle green, teal, amber, pink (green follows the theme).
+  static (Color, Color) tileColors(AppBrand b, int i) => switch (i % 4) {
+    0 => (b.tint(0.10), b.brand),
+    1 => (const Color(0xFFE3F5F3), const Color(0xFF0F766E)),
+    2 => (const Color(0xFFFFF4DB), const Color(0xFF8A4B06)),
+    _ => (const Color(0xFFFCE9F3), const Color(0xFFBE185D)),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final b = AppBrand.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final g in groups) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              g.locked ? '${g.title} · NO ACCESS' : g.title,
+              style: b.font(
+                size: 12,
+                weight: FontWeight.w700,
+                color: b.textMuted,
+                letterSpacing: 0.4,
+              ),
+            ),
+          ),
+          for (var i = 0; i < g.items.length; i++) ...[
+            _ReportRow(
+              report: g.items[i],
+              locked: g.locked,
+              colors: g.locked
+                  ? (AppColors.badgeMuteBg, AppColors.badgeMuteText)
+                  : tileColors(b, i),
+              onTap: () => onOpen(g, g.items[i]),
+            ),
+            const SizedBox(height: 8),
+          ],
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+}
+
+class _ReportRow extends StatelessWidget {
+  final ReportItemModel report;
+  final bool locked;
+  final (Color, Color) colors;
+  final VoidCallback onTap;
+
+  const _ReportRow({
+    required this.report,
+    required this.locked,
+    required this.colors,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final b = AppBrand.of(context);
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          IconTile(
+            icon: ReportListView.iconOf(report.id),
+            bg: colors.$1,
+            fg: colors.$2,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  report.name,
+                  style: b.font(size: 14, weight: FontWeight.w600),
+                ),
+                const SizedBox(height: 2),
+                Text(report.desc, style: b.font(size: 12, color: b.textMuted)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          locked
+              ? const StatusBadge('No access', icon: AppIcons.lock)
+              : const AppIcon(
+                  AppIcons.chevronRight,
+                  size: 18,
+                  color: AppColors.chevron,
+                ),
+        ],
+      ),
+    );
+  }
+}

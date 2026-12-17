@@ -1,0 +1,739 @@
+// ignore_for_file: dead_code, dead_null_aware_expression
+// bill_detail_screen.dart — the Denim app's Bill detail screen (colours follow the theme, static data).
+
+import 'package:erp_app/CONSTANT/app_theme.dart';
+import 'package:erp_app/bill_detail/repository/bill_detail_repository.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
+import 'package:flutter/services.dart';
+import 'package:text_scroll/text_scroll.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:erp_app/bill_detail/model/bill_detail_item_model.dart';
+import 'package:erp_app/common/utils/number_extension.dart';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BillDetailScreen – fetches real line-item details from monthWiseRegisterRptURL
+// using type=Details, RegType (SalesOrder / PurchaseOrder) and TransactionId.
+// ─────────────────────────────────────────────────────────────────────────────
+
+class BillDetailScreen extends StatefulWidget {
+  final String billNo;
+  final String partyName;
+  final String date;
+  final String voucherType;
+  final String netAmount;
+  final Color themeColor;
+
+  /// Parameters needed to call the Details API
+  final String transactionId;
+  final String fromDate;
+  final String toDate;
+  final String userId;
+  final String regType; // "SalesOrder" or "PurchaseOrder"
+  final String rptPath; // PDF report path fallback from bill list
+
+  const BillDetailScreen({
+    super.key,
+    required this.billNo,
+    required this.partyName,
+    required this.date,
+    required this.voucherType,
+    required this.netAmount,
+    required this.themeColor,
+    this.transactionId = '',
+    this.fromDate = '',
+    this.toDate = '',
+    this.userId = '',
+    this.regType = 'SalesOrder',
+    this.rptPath = '',
+  });
+
+  @override
+  State<BillDetailScreen> createState() => _BillDetailScreenState();
+}
+
+class _BillDetailScreenState extends State<BillDetailScreen> {
+  List<BillDetailItemModel> _items = [];
+  bool _isLoading = true;
+  String? _error;
+
+  static Color get _gradientStart => kBrandColor;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchDetails();
+  }
+
+  Future<void> _fetchDetails() async {
+    if (widget.transactionId.isEmpty) {
+      setState(() => _isLoading = false);
+      return;
+    }
+    try {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+
+      // STATIC for now: the repository answers like the Denim "Details" API.
+      final data = await BillDetailRepository().getDetails(
+        regType: widget.regType,
+        transactionId: widget.transactionId,
+        fromDate: widget.fromDate,
+        toDate: widget.toDate,
+        userId: widget.userId,
+      );
+      {
+        if (data['status'] == '200' && data['result'] != null) {
+          if (data['result'].isNotEmpty) {
+            debugPrint(
+              'BillDetailScreen First Parsed Item: ${data['result'][0]}',
+            );
+          }
+          final items = List<BillDetailItemModel>.from(
+            data['result'].map((item) => BillDetailItemModel.fromJson(item)),
+          );
+          setState(() {
+            _items = items;
+            _isLoading = false;
+          });
+          return;
+        }
+      }
+      setState(() {
+        _isLoading = false;
+        _error = 'No details found for this bill.';
+      });
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _error = 'Failed to load details: $e';
+      });
+    }
+  }
+
+  void _openBillPdf() {
+    AppToast.show('Report PDF opens here');
+  }
+
+  void _openItemPdf(BillDetailItemModel item) {
+    var url = item.rptPathDecoded.trim();
+    if (url.isEmpty) {
+      Get.snackbar(
+        'No Report',
+        'Report not available for this item.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: Colors.black87,
+        colorText: Colors.white,
+      );
+      return;
+    }
+    if ((url.toLowerCase().contains('crviewer.aspx') ||
+            url.toLowerCase().contains('prnt') ||
+            url.toLowerCase().contains('print')) &&
+        !url.toLowerCase().contains('reportprinttype')) {
+      url += '&ReportPrintType=PDF';
+    }
+    AppToast.show('Item PDF opens here');
+  }
+
+  // ── Totals ────────────────────────────────────────────────────────────────
+  double get _grossTotal =>
+      _items.fold(0, (s, i) => s + (double.tryParse(i.netAmt) ?? 0));
+  double get _netTotal =>
+      _items.fold(0, (s, i) => s + (double.tryParse(i.taxableValue) ?? 0));
+  double get _sgstTotal =>
+      _items.fold(0, (s, i) => s + (double.tryParse(i.sgstAmt) ?? 0));
+  double get _cgstTotal =>
+      _items.fold(0, (s, i) => s + (double.tryParse(i.cgstAmt) ?? 0));
+  double get _igstTotal =>
+      _items.fold(0, (s, i) => s + (double.tryParse(i.igstAmt) ?? 0));
+
+  String _format(double amt) {
+    return amt.toFormattedCurrency();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return denimTextTheme(
+      context,
+      Scaffold(
+        backgroundColor: Color(0xFFF9FAFE),
+        extendBodyBehindAppBar: true,
+        appBar: _buildAppBar(),
+        body: Column(
+          children: [
+            SizedBox(
+              height: MediaQuery.of(context).padding.top + kToolbarHeight + 32,
+            ),
+            Expanded(
+              child: SafeArea(
+                top: false,
+                bottom: true,
+                child: _isLoading
+                    ? _buildLoader()
+                    : (_error != null && _items.isEmpty)
+                    ? _buildErrorState()
+                    : _buildContent(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── AppBar — only PDF icon ────────────────────────────────────────────────
+  AppBar _buildAppBar() {
+    return AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      toolbarHeight: kToolbarHeight + 16,
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+      ),
+      flexibleSpace: Container(
+        decoration: BoxDecoration(
+          color: kBrandColor.withOpacity(0.10),
+          borderRadius: BorderRadius.only(
+            bottomLeft: Radius.circular(28),
+            bottomRight: Radius.circular(28),
+          ),
+        ),
+      ),
+      leading: Center(
+        child: GestureDetector(
+          onTap: () => Get.back(),
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.06),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Icon(Icons.arrow_back_rounded, color: kBrandColor, size: 20),
+          ),
+        ),
+      ),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(right: 32.0),
+            child: TextScroll(
+              "${widget.partyName}    ",
+              style: appTextStyle(
+                color: Color(0xFF0F172A),
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                letterSpacing: 0.2,
+              ),
+              mode: TextScrollMode.endless,
+              velocity: Velocity(pixelsPerSecond: Offset(30, 0)),
+              delayBefore: Duration(milliseconds: 500),
+              pauseBetween: Duration(milliseconds: 1000),
+            ),
+          ),
+          Text(
+            widget.date,
+            style: appTextStyle(
+              color: Color(0xFF64748B),
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        // Only PDF icon — opens the bill-level report
+        _appBarPdfButton(),
+        SizedBox(width: 8),
+      ],
+    );
+  }
+
+  Widget _appBarPdfButton() {
+    return GestureDetector(
+      onTap: _openBillPdf,
+      child: Container(
+        margin: EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.06),
+              blurRadius: 8,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Icon(Icons.picture_as_pdf_rounded, color: kBrandColor, size: 20),
+      ),
+    );
+  }
+
+  // ── Loading / Error ───────────────────────────────────────────────────────
+  Widget _buildLoader() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircularProgressIndicator(color: widget.themeColor),
+          SizedBox(height: 16),
+          Text(
+            'Loading bill details…',
+            style: appTextStyle(
+              color: Colors.grey,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.receipt_long_outlined,
+              size: 64,
+              color: Colors.grey[300],
+            ),
+            SizedBox(height: 16),
+            Text(
+              _error ?? 'No details found.',
+              textAlign: TextAlign.center,
+              style: appTextStyle(color: Colors.grey[500], fontSize: 15),
+            ),
+            SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: _fetchDetails,
+              icon: Icon(Icons.refresh),
+              label: Text('Retry'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _gradientStart,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Main content ──────────────────────────────────────────────────────────
+  Widget _buildContent() {
+    return SingleChildScrollView(
+      physics: ClampingScrollPhysics(),
+      padding: EdgeInsets.only(bottom: 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeader('Details'),
+          _detailsCard(),
+          _sectionHeader('Items'),
+          if (_items.isEmpty)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                'No items found.',
+                style: appTextStyle(color: Colors.grey[500]),
+              ),
+            )
+          else
+            ..._items.map(_itemCard),
+          _sectionHeader('Totals'),
+          _totalsCard(),
+        ],
+      ),
+    );
+  }
+
+  // ── Section header ────────────────────────────────────────────────────────
+  Widget _sectionHeader(String title) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
+      child: Text(
+        title,
+        style: appTextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: Color(0xFF6B7280),
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
+
+  // ── Details card ──────────────────────────────────────────────────────────
+  Widget _detailsCard() {
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  widget.partyName,
+                  style: appTextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: kBrandColor,
+                  ),
+                ),
+              ),
+              SizedBox(width: 8),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Color(0xFFF0F0FA),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Color(0xFFD0D6FF)),
+                ),
+                child: Text(
+                  widget.voucherType,
+                  style: appTextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: kBrandColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(
+                Icons.calendar_today_rounded,
+                size: 16,
+                color: Color(0xFF9CA3AF),
+              ),
+              SizedBox(width: 6),
+              Text(
+                widget.date,
+                style: appTextStyle(
+                  fontSize: 15,
+                  color: Color(0xFF6B7280),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              SizedBox(width: 16),
+              Icon(
+                Icons.receipt_long_rounded,
+                size: 16,
+                color: Color(0xFF9CA3AF),
+              ),
+              SizedBox(width: 6),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: 32.0),
+                  child: TextScroll(
+                    'Bill # ${widget.billNo}'
+                    "    ",
+                    style: appTextStyle(
+                      fontSize: 15,
+                      color: Color(0xFF6B7280),
+                      fontWeight: FontWeight.w500,
+                    ),
+                    mode: TextScrollMode.endless,
+                    velocity: Velocity(pixelsPerSecond: Offset(30, 0)),
+                    delayBefore: Duration(milliseconds: 500),
+                    pauseBetween: Duration(milliseconds: 1000),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Single line-item card with PDF icon ───────────────────────────────────
+  Widget _itemCard(BillDetailItemModel item) {
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Item name row + amount and PDF button below it
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Item name
+              Expanded(
+                child: SizedBox(
+                  height: 24,
+                  child: TextScroll(
+                    "${item.itemName ?? ''}    ",
+                    mode: TextScrollMode.endless,
+                    velocity: Velocity(pixelsPerSecond: Offset(30, 0)),
+                    delayBefore: Duration(milliseconds: 1000),
+                    pauseBetween: Duration(milliseconds: 2000),
+                    style: appTextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: kBrandColor,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(width: 14),
+              // Net amount and PDF button below it
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '₹ ${item.formattedNetAmt}',
+                    style: appTextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF111827),
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: () => _openItemPdf(item),
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: item.hasRptPath
+                            ? Color(0xFFEEF2FF)
+                            : Colors.grey[100],
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.picture_as_pdf_rounded,
+                        size: 20,
+                        color: item.hasRptPath ? kBrandColor : Colors.grey[400],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          SizedBox(height: 10),
+          Divider(height: 1, thickness: 0.6, color: Color(0xFFE5E7EB)),
+          SizedBox(height: 10),
+          // Info rows (takes full width since PDF button is moved to top)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _infoRow('Qty', item.formattedQty),
+              if (widget.regType.toLowerCase().contains('order'))
+                _infoRow('Short Close Qty', item.formattedShortCloseQty),
+              _infoRow('Rate', '₹ ${item.formattedRate}/${item.umSymbolPri}'),
+              _infoRow('Discount(%)', item.formattedDiscount),
+              _infoRow(
+                'Gr. Rate',
+                '₹ ${item.formattedGRate}/${item.umSymbolPri}',
+              ),
+              _infoRow('Taxable', '₹ ${item.formattedTaxableValue}'),
+              if ((double.tryParse(item.cgstAmt) ?? 0) != 0)
+                _infoRow('CGST', '₹ ${item.formattedCgst}'),
+              if ((double.tryParse(item.sgstAmt) ?? 0) != 0)
+                _infoRow('SGST', '₹ ${item.formattedSgst}'),
+              if ((double.tryParse(item.igstAmt) ?? 0) != 0)
+                _infoRow('IGST', '₹ ${item.formattedIgst}'),
+            ],
+          ),
+          if (item.description.isNotEmpty) ...[
+            SizedBox(height: 8),
+            Divider(height: 1, thickness: 0.6, color: Color(0xFFE5E7EB)),
+            SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Description: ',
+                  style: appTextStyle(
+                    fontSize: 14,
+                    fontStyle: FontStyle.italic,
+                    color: Color(0xFF9CA3AF),
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: 32.0),
+                    child: TextScroll(
+                      "${item.description}    ",
+                      style: appTextStyle(
+                        fontSize: 14,
+                        fontStyle: FontStyle.italic,
+                        color: Color(0xFF6B7280),
+                      ),
+                      mode: TextScrollMode.endless,
+                      velocity: Velocity(pixelsPerSecond: Offset(30, 0)),
+                      delayBefore: Duration(milliseconds: 500),
+                      pauseBetween: Duration(milliseconds: 1000),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 105,
+            child: Text(
+              label,
+              style: appTextStyle(
+                fontSize: 15,
+                color: Color(0xFF6B7280),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Text(
+            ': ',
+            style: appTextStyle(fontSize: 15, color: Color(0xFF9CA3AF)),
+          ),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(right: 32.0),
+              child: TextScroll(
+                "$value    ",
+                style: appTextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF111827),
+                ),
+                mode: TextScrollMode.endless,
+                velocity: Velocity(pixelsPerSecond: Offset(30, 0)),
+                delayBefore: Duration(milliseconds: 500),
+                pauseBetween: Duration(milliseconds: 1000),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Totals card ───────────────────────────────────────────────────────────
+  Widget _totalsCard() {
+    final bool hasItems = _items.isNotEmpty;
+
+    final grossTotal = hasItems
+        ? _grossTotal
+        : (() {
+            try {
+              return double.tryParse(
+                    widget.netAmount
+                        .replaceAll(',', '')
+                        .replaceAll('₹', '')
+                        .trim(),
+                  ) ??
+                  0.0;
+            } catch (_) {
+              return 0.0;
+            }
+          })();
+    final netTotal = hasItems ? _netTotal : grossTotal / 1.18;
+    final sgst = hasItems ? _sgstTotal : netTotal * 0.09;
+    final cgst = hasItems ? _cgstTotal : netTotal * 0.09;
+    final igst = hasItems ? _igstTotal : 0.0;
+
+    return _card(
+      child: Column(
+        children: [
+          _totalRow('Net Amount', _format(netTotal), isBold: true),
+          if (sgst > 0) ...[
+            Divider(height: 16, thickness: 0.6, color: Color(0xFFE5E7EB)),
+            _totalRow('SGST', _format(sgst), isBold: false),
+          ],
+          if (cgst > 0) ...[
+            Divider(height: 16, thickness: 0.6, color: Color(0xFFE5E7EB)),
+            _totalRow('CGST', _format(cgst), isBold: false),
+          ],
+          if (igst > 0) ...[
+            Divider(height: 16, thickness: 0.6, color: Color(0xFFE5E7EB)),
+            _totalRow('IGST', _format(igst), isBold: false),
+          ],
+          Divider(height: 16, thickness: 0.6, color: Color(0xFFE5E7EB)),
+          _totalRow('Gross Total', _format(grossTotal), isBold: true),
+        ],
+      ),
+    );
+  }
+
+  Widget _totalRow(String label, String value, {required bool isBold}) {
+    final textColor = isBold ? Color(0xFF000000) : Color(0xFF8E8E93);
+    final textWeight = isBold ? FontWeight.bold : FontWeight.w500;
+    final fontSize = isBold ? 18.0 : 16.0;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: appTextStyle(
+            fontSize: fontSize,
+            fontWeight: textWeight,
+            color: textColor,
+          ),
+        ),
+        Text(
+          '₹ $value',
+          style: appTextStyle(
+            fontSize: fontSize,
+            fontWeight: textWeight,
+            color: textColor,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Generic white card wrapper ────────────────────────────────────────────
+  Widget _card({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 12,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Delta tent mark for the Android 12+ launch screen (same shape as DeltaLogo). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#D9F1F4"
+        android:strokeColor="#12808E"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round"
+        android:pathData="M30,72 L54,36 L78,72 Z" />
+    <path
+        android:strokeColor="#12808E"
+        android:strokeWidth="2.25"
+        android:pathData="M54,36 L45,72 M54,36 L63,72" />
+</vector>
