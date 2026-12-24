@@ -1,6 +1,8 @@
 // receivables_viewmodel.dart — Denim's ReceivablesController (static data via the repository).
 
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/receivables/repository/receivables_repository.dart';
 
 import 'dart:math';
@@ -11,7 +13,10 @@ import 'package:erp_app/receivables/model/receivables_model.dart';
 import 'package:erp_app/receivables/model/customer_model.dart';
 
 class ReceivablesViewModel extends GetxController {
-  final ReceivablesRepository _repository = ReceivablesRepository();
+  ReceivablesViewModel({ReceivablesRepository? repository})
+    : _repository = repository ?? ReceivablesRepository();
+
+  final ReceivablesRepository _repository;
   var isLoading = true.obs;
   var receivablesList = <ReceivableResult>[].obs;
   var filteredList = <ReceivableResult>[].obs;
@@ -67,17 +72,58 @@ class ReceivablesViewModel extends GetxController {
   Future<void> fetchReceivables() async {
     try {
       isLoading.value = true;
-      // STATIC for now: the repository answers like the API does.
       ReceivablesModel model = await _repository.getReceivables(
         partyId: selectedCustomerId.value != "All"
             ? selectedCustomerId.value
             : null,
+        partyName: selectedCustomerName.value != "All"
+            ? selectedCustomerName.value
+            : '',
       );
       receivablesList.value = model.result ?? [];
       applyFilters();
       calculateTotals();
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: "Fetch error: $e");
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: "Fetch error: $e");
+      }
+      AppToast.show(
+        e is ApiException ? e.message : 'Could not load receivables.',
+        kind: ToastKind.bad,
+      );
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  /// The open bills of the party on a card. Null when they could not be loaded.
+  Future<List<ReceivableResult>?> billsOf(ReceivableResult party) async {
+    final shown = [
+      for (final item in receivablesList)
+        if (item.partyName == party.partyName) item,
+    ];
+    final id = party.partyId ?? '';
+    // Already bills (a party is chosen, or the data was handed to the screen).
+    if (id.isEmpty || selectedCustomerId.value != "All" || isPreSeeded) {
+      return shown;
+    }
+    try {
+      isLoading.value = true;
+      final model = await _repository.getReceivables(
+        partyId: id,
+        partyName: party.partyName ?? '',
+      );
+      final bills = model.result ?? [];
+      return bills.isEmpty ? shown : bills;
+    } catch (e, s) {
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: 'Party bills: $e');
+      }
+      AppToast.show(
+        e is ApiException ? e.message : 'Could not load the bills.',
+        kind: ToastKind.bad,
+      );
+      return null;
     } finally {
       isLoading.value = false;
     }
@@ -90,7 +136,9 @@ class ReceivablesViewModel extends GetxController {
         customerList.value = response.result ?? [];
       }
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: "Error fetching customers: $e");
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: "Error fetching customers: $e");
+      }
     }
   }
 
@@ -209,6 +257,7 @@ class ReceivablesViewModel extends GetxController {
       } else {
         // Create a copy to avoid modifying original list objects
         grouped[name] = ReceivableResult(
+          partyId: item.partyId,
           partyName: item.partyName,
           type: item.type,
           invoiceNo: item.invoiceNo,

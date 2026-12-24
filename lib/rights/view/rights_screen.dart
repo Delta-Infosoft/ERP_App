@@ -1,10 +1,8 @@
 // rights_screen.dart
-// "My access rights": role, then a matrix of documents × View / Create / Approve / Rate.
+// "My access rights": role, then per module a matrix of screens × View / Create / Edit / Delete.
 // View only: the rights come from the API (set by the administrator on the web); nothing here is editable.
 
-import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
-import 'package:erp_app/common/model/doc_type_model.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
 import 'package:erp_app/rights/model/doc_right_model.dart';
@@ -15,7 +13,7 @@ import 'package:get/get.dart';
 class RightsScreen extends StatelessWidget {
   const RightsScreen({super.key});
 
-  static const _columns = ['View', 'Create', 'Approve', 'Rate'];
+  static const _columns = ['View', 'Create', 'Edit', 'Delete'];
 
   @override
   Widget build(BuildContext context) {
@@ -70,47 +68,17 @@ class RightsScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                  for (final m in vm.modules.entries) ...[
+                    const SizedBox(height: 12),
+                    _moduleCard(b, m.key, m.value),
+                  ],
                   const SizedBox(height: 12),
-                  AppCard(
-                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _MatrixRow(
-                          first: Text(
-                            'Document',
-                            style: b.font(
-                              size: 12,
-                              weight: FontWeight.w700,
-                              color: b.textMuted,
-                            ),
-                          ),
-                          cells: [
-                            for (final c in _columns)
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  c,
-                                  style: b.font(
-                                    size: 12,
-                                    weight: FontWeight.w700,
-                                    color: b.textMuted,
-                                  ),
-                                ),
-                              ),
-                          ],
-                          showLine: true,
-                          vertical: 8,
-                        ),
-                        for (final r in vm.rights) _rightRow(b, r),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Rights are managed by your administrator in the ERP web console. '
-                          'The app reads them at sign-in and on every sync.',
-                          style: b.font(size: 12, color: b.textMuted),
-                        ),
-                      ],
-                    ),
+                  Text(
+                    vm.modules.isEmpty
+                        ? 'No rights to show. Pull down to try again.'
+                        : 'Rights are managed by your administrator in the ERP web console. '
+                              'The app reads them at sign-in and on every sync.',
+                    style: b.font(size: 12, color: b.textMuted),
                   ),
                 ],
               );
@@ -121,28 +89,56 @@ class RightsScreen extends StatelessWidget {
     );
   }
 
-  Widget _rightRow(AppBrand b, DocRightModel r) {
-    final d = DocTypeModel.of(r.code);
-    return _MatrixRow(
-      first: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _moduleCard(
+    AppBrand b,
+    String module,
+    List<ScreenRightModel> screens,
+  ) {
+    final head = b.font(size: 12, weight: FontWeight.w700, color: b.textMuted);
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(d.code, style: b.font(size: 13, weight: FontWeight.w600)),
-          Text(
-            d.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: b.font(size: 12, color: b.textMuted),
+          _MatrixRow(
+            first: Text(
+              module.isEmpty ? 'Other' : module,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: head,
+            ),
+            cells: [
+              for (final c in _columns)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(c, style: head),
+                ),
+            ],
+            showLine: true,
+            vertical: 8,
           ),
+          for (var i = 0; i < screens.length; i++)
+            _rightRow(b, screens[i], showLine: i < screens.length - 1),
         ],
+      ),
+    );
+  }
+
+  Widget _rightRow(AppBrand b, ScreenRightModel r, {required bool showLine}) {
+    return _MatrixRow(
+      first: Text(
+        r.name,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: b.font(size: 13, weight: FontWeight.w600),
       ),
       cells: [
         _Cell(allowed: r.view),
         _Cell(allowed: r.create),
-        _Cell(allowed: r.approve),
-        _Cell(allowed: r.rate, notApplicable: !d.hasRate),
+        _Cell(allowed: r.edit),
+        _Cell(allowed: r.delete),
       ],
-      showLine: true,
+      showLine: showLine,
       vertical: 10,
     );
   }
@@ -168,7 +164,7 @@ class _MatrixRow extends StatelessWidget {
       padding: EdgeInsets.symmetric(vertical: vertical),
       decoration: BoxDecoration(
         border: showLine
-            ? const Border(bottom: BorderSide(color: Color(0xFFEEF0F4)))
+            ? Border(bottom: BorderSide(color: AppBrand.of(context).border))
             : null,
       ),
       child: Row(
@@ -184,35 +180,18 @@ class _MatrixRow extends StatelessWidget {
   }
 }
 
-/// ✓ allowed (green), ✕ not allowed (red), – not applicable (grey).
+/// ✓ allowed (green), ✕ not allowed (red).
 class _Cell extends StatelessWidget {
   final bool allowed;
-  final bool notApplicable;
 
-  const _Cell({required this.allowed, this.notApplicable = false});
+  const _Cell({required this.allowed});
 
   @override
   Widget build(BuildContext context) {
-    final (String icon, Color bg, Color fg, String label) = notApplicable
-        ? (
-            AppIcons.dash,
-            AppColors.badgeMuteBg,
-            AppColors.badgeMuteText,
-            'Not applicable',
-          )
-        : allowed
-        ? (
-            AppIcons.check,
-            AppColors.toastOkBg,
-            AppColors.badgeOkText,
-            'Allowed',
-          )
-        : (
-            AppIcons.cross,
-            AppColors.toastBadBg,
-            AppColors.badgeNoText,
-            'Not allowed',
-          );
+    final b = AppBrand.of(context);
+    final (String icon, Color bg, Color fg, String label) = allowed
+        ? (AppIcons.check, b.toastOkBg, b.badgeOkText, 'Allowed')
+        : (AppIcons.cross, b.toastBadBg, b.badgeNoText, 'Not allowed');
     return Semantics(
       label: label,
       child: Container(

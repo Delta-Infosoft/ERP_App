@@ -1,8 +1,10 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
-// purchase_register_viewmodel.dart — Denim's PurchaseRegisterController (static data via the repository).
+// purchase_register_viewmodel.dart — Denim's PurchaseRegisterController, with live data via the repository.
 
 import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -18,7 +20,20 @@ import 'package:erp_app/purchase/repository/purchase_register_repository.dart';
 import 'package:erp_app/common/utils/client_pagination_mixin.dart';
 
 class PurchaseRegisterViewModel extends GetxController {
-  final PurchaseRegisterRepository _repository = PurchaseRegisterRepository();
+  PurchaseRegisterViewModel({PurchaseRegisterRepository? repository})
+    : _repository = repository ?? PurchaseRegisterRepository();
+
+  final PurchaseRegisterRepository _repository;
+
+  void _reportError(Object e, StackTrace s, String reason) {
+    if (e is! ApiException) {
+      AppErrorReporter.report(e, s, reason: reason);
+    }
+    AppToast.show(
+      e is ApiException ? e.message : 'Could not load purchase data.',
+      kind: ToastKind.bad,
+    );
+  }
 
   var isLoading = true.obs;
   var hasFetched = false.obs;
@@ -195,7 +210,10 @@ class PurchaseRegisterViewModel extends GetxController {
       end: DateTime.now(),
     ).obs;
     ever(selectedLgrCodes, (_) {
-      fetchBillData();
+      // Clearing an empty filter must not ask for bills nobody is looking at.
+      if (selectedLgrCodes.isNotEmpty || billData.isNotEmpty) {
+        fetchBillData();
+      }
     });
     ever(billData, (_) {
       updateBillPagedItems(resetPage: true);
@@ -270,11 +288,7 @@ class PurchaseRegisterViewModel extends GetxController {
       monthData.value = result;
       hasFetched.value = true;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching purchase month data: $e',
-      );
+      _reportError(e, s, 'Error fetching purchase month data: $e');
     } finally {
       isLoading.value = false;
     }
@@ -297,11 +311,7 @@ class PurchaseRegisterViewModel extends GetxController {
       billData.value = result;
       updateBillPagedItems(resetPage: true);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching purchase bill data: $e',
-      );
+      _reportError(e, s, 'Error fetching purchase bill data: $e');
     } finally {
       isBillLoading.value = false;
     }
@@ -357,11 +367,7 @@ class PurchaseRegisterViewModel extends GetxController {
       lgrData.value = result;
       updateLedgerPagedItems(resetPage: true);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching purchase ledger data: $e',
-      );
+      _reportError(e, s, 'Error fetching purchase ledger data: $e');
     } finally {
       isLgrLoading.value = false;
     }
@@ -392,11 +398,7 @@ class PurchaseRegisterViewModel extends GetxController {
 
       vtData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching purchase voucher type data: $e',
-      );
+      _reportError(e, s, 'Error fetching purchase voucher type data: $e');
     } finally {
       isVTLoading.value = false;
     }
@@ -415,11 +417,7 @@ class PurchaseRegisterViewModel extends GetxController {
 
       lgrGrpData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching purchase ledger group data: $e',
-      );
+      _reportError(e, s, 'Error fetching purchase ledger group data: $e');
     } finally {
       isLgrGrpLoading.value = false;
     }
@@ -438,11 +436,7 @@ class PurchaseRegisterViewModel extends GetxController {
 
       stockItemData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching purchase stock item data: $e',
-      );
+      _reportError(e, s, 'Error fetching purchase stock item data: $e');
     } finally {
       isStockItemLoading.value = false;
     }
@@ -656,6 +650,7 @@ class PurchaseRegisterViewModel extends GetxController {
           .where(
             (item) =>
                 item.lgrName.toLowerCase().contains(query) ||
+                item.voucherNo.toLowerCase().contains(query) ||
                 item.lgrCode.toLowerCase().contains(query),
           )
           .toList();
@@ -909,11 +904,7 @@ class PurchaseRegisterViewModel extends GetxController {
 
       stockCategoryData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching purchase stock category data: $e',
-      );
+      _reportError(e, s, 'Error fetching purchase stock category data: $e');
     } finally {
       isStockCategoryLoading.value = false;
     }
@@ -932,11 +923,7 @@ class PurchaseRegisterViewModel extends GetxController {
 
       stockGroupData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching purchase stock group data: $e',
-      );
+      _reportError(e, s, 'Error fetching purchase stock group data: $e');
     } finally {
       isStockGroupLoading.value = false;
     }

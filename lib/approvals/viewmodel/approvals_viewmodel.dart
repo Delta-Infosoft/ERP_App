@@ -1,15 +1,20 @@
 // approvals_viewmodel.dart
 
-import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
+import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/approvals/model/approval_hub_model.dart';
 import 'package:erp_app/approvals/repository/approvals_repository.dart';
-import 'package:erp_app/CONSTANT/app_routes.dart';
+import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/home/viewmodel/home_viewmodel.dart';
 import 'package:get/get.dart';
 
 class ApprovalsViewModel extends GetxController {
-  final ApprovalsRepository _repository = ApprovalsRepository();
+  ApprovalsViewModel({ApprovalsRepository? repository})
+    : _repository = repository ?? ApprovalsRepository();
+
+  final ApprovalsRepository _repository;
 
   final Rxn<ApprovalHubModel> hub = Rxn<ApprovalHubModel>();
   final String companyName = PrefConfig.companyName;
@@ -29,17 +34,36 @@ class ApprovalsViewModel extends GetxController {
         HomeViewModel.to.approvalBadge.value = res.totalPending;
       }
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Approvals load failed: $e');
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: 'Approvals load failed: $e');
+      }
+      hub.value ??= ApprovalHubModel(types: const []);
+      AppToast.show(
+        e is ApiException ? e.message : 'Could not load approvals.',
+        kind: ToastKind.bad,
+      );
     }
   }
 
   /// Opens the documents of a type, with the user's Approve right for it.
-  void openType(ApprovalTypeModel t) => openCode(t.code);
+  void openType(ApprovalTypeModel t) => Get.toNamed(
+    AppRoutes.approvalList,
+    arguments: {
+      'code': t.code,
+      'entityType': t.entityType,
+      'canApprove': t.canApprove,
+    },
+  );
+
   void openCode(String code) {
     final t = hub.value?.types.firstWhereOrNull((x) => x.code == code);
     Get.toNamed(
       AppRoutes.approvalList,
-      arguments: {'code': code, 'canApprove': t?.canApprove ?? false},
+      arguments: {
+        'code': code,
+        'entityType': t?.entityType ?? code,
+        'canApprove': t?.canApprove ?? false,
+      },
     );
   }
 }

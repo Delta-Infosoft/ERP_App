@@ -135,7 +135,7 @@ class ApprovalDocCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                color: const Color(0xFFF7F8FA),
+                color: b.fieldFill,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -147,8 +147,8 @@ class ApprovalDocCard extends StatelessWidget {
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.only(top: 10),
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFFEEF0F4))),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: b.border)),
             ),
             // Prototype: Details on the left, Reject / Approve on the right, one row.
             child: Row(

@@ -12,6 +12,8 @@ class PrefConstant {
   static const String mobileNo = 'mobileNo';
   static const String companyName = 'companyName';
   static const String finYearName = 'finYearName';
+  static const String companyId = 'companyId';
+  static const String fiscalYearId = 'fiscalYearId';
 
   // This install's id, sent at sign-in (kept across sign-out)
   static const String installId = 'installId';
@@ -25,4 +27,5 @@ class PrefConstant {
   // Settings (kept across sign-out)
   static const String amountFormat = 'settings.amountFormat';
   static const String dateFormat = 'settings.dateFormat';
+  static const String themeMode = 'settings.themeMode'; // system | light | dark
 }

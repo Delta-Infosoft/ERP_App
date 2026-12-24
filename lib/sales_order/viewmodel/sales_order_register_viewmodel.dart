@@ -1,8 +1,10 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
-// sales_order_register_viewmodel.dart — Denim's SalesOrderRegisterController (static data via the repository).
+// sales_order_register_viewmodel.dart — Denim's SalesOrderRegisterController (live data via the repository).
 
 import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -19,8 +21,20 @@ import 'package:erp_app/sales_order/repository/sales_order_register_repository.d
 import 'package:erp_app/common/utils/client_pagination_mixin.dart';
 
 class SalesOrderRegisterViewModel extends GetxController {
-  final SalesOrderRegisterRepository _repository =
-      SalesOrderRegisterRepository();
+  SalesOrderRegisterViewModel({SalesOrderRegisterRepository? repository})
+    : _repository = repository ?? SalesOrderRegisterRepository();
+
+  final SalesOrderRegisterRepository _repository;
+
+  void _reportError(Object e, StackTrace s, String reason) {
+    if (e is! ApiException) {
+      AppErrorReporter.report(e, s, reason: reason);
+    }
+    AppToast.show(
+      e is ApiException ? e.message : 'Could not load the orders.',
+      kind: ToastKind.bad,
+    );
+  }
 
   var isLoading = true.obs;
   var hasFetched = false.obs;
@@ -215,7 +229,10 @@ class SalesOrderRegisterViewModel extends GetxController {
       _isInitialized = true;
     }
     ever(selectedLgrCodes, (_) {
-      fetchBillData();
+      // Clearing an empty filter must not ask for orders nobody is looking at.
+      if (selectedLgrCodes.isNotEmpty || billData.isNotEmpty) {
+        fetchBillData();
+      }
     });
     ever(billData, (_) {
       updateBillPagedItems(resetPage: true);
@@ -306,7 +323,7 @@ class SalesOrderRegisterViewModel extends GetxController {
       monthData.assignAll(result);
       hasFetched.value = true;
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Error fetching SO month data: $e');
+      _reportError(e, s, 'Error fetching SO month data: $e');
     } finally {
       isMonthLoading.value = false;
     }
@@ -320,14 +337,14 @@ class SalesOrderRegisterViewModel extends GetxController {
         fromDt: DateFormat('dd-MMM-yyyy').format(selectedDateRange.value.start),
         toDt: DateFormat('dd-MMM-yyyy').format(selectedDateRange.value.end),
         userId: PrefConfig.userId,
-        lgrId: selectedLgrCodes.join(','),
+        lgrId: selectedLgrCodes.join('\n'),
         lgrGrpId: selectedLgrGrpId.value,
         voucherTypeId: selectedVTId.value,
       );
       billData.assignAll(result);
       updateBillPagedItems(resetPage: true);
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Error fetching SO bill data: $e');
+      _reportError(e, s, 'Error fetching SO bill data: $e');
     } finally {
       isBillLoading.value = false;
     }
@@ -382,11 +399,7 @@ class SalesOrderRegisterViewModel extends GetxController {
       lgrData.assignAll(result);
       updateLedgerPagedItems(resetPage: true);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching SO ledger data: $e',
-      );
+      _reportError(e, s, 'Error fetching SO ledger data: $e');
     } finally {
       isLgrLoading.value = false;
     }
@@ -415,11 +428,7 @@ class SalesOrderRegisterViewModel extends GetxController {
       );
       lgrGrpData.assignAll(result);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching SO ledger group data: $e',
-      );
+      _reportError(e, s, 'Error fetching SO ledger group data: $e');
     } finally {
       isLgrGrpLoading.value = false;
     }
@@ -436,11 +445,7 @@ class SalesOrderRegisterViewModel extends GetxController {
       );
       vtData.assignAll(result);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching SO voucher type data: $e',
-      );
+      _reportError(e, s, 'Error fetching SO voucher type data: $e');
     } finally {
       isVTLoading.value = false;
     }
@@ -457,11 +462,7 @@ class SalesOrderRegisterViewModel extends GetxController {
       );
       stockItemData.assignAll(result);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching SO stock item data: $e',
-      );
+      _reportError(e, s, 'Error fetching SO stock item data: $e');
     } finally {
       isStockItemLoading.value = false;
     }
@@ -478,11 +479,7 @@ class SalesOrderRegisterViewModel extends GetxController {
       );
       stockGrpData.assignAll(result);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching SO stock group data: $e',
-      );
+      _reportError(e, s, 'Error fetching SO stock group data: $e');
     } finally {
       isStockGrpLoading.value = false;
     }
@@ -499,11 +496,7 @@ class SalesOrderRegisterViewModel extends GetxController {
       );
       stockCatData.assignAll(result);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching SO stock category data: $e',
-      );
+      _reportError(e, s, 'Error fetching SO stock category data: $e');
     } finally {
       isStockCatLoading.value = false;
     }

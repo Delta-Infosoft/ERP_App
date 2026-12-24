@@ -31,6 +31,7 @@ class BillDetailScreen extends StatefulWidget {
   final String userId;
   final String regType; // "SalesOrder" or "PurchaseOrder"
   final String rptPath; // PDF report path fallback from bill list
+  final BillDetailRepository? repository;
 
   const BillDetailScreen({
     super.key,
@@ -46,6 +47,7 @@ class BillDetailScreen extends StatefulWidget {
     this.userId = '',
     this.regType = 'SalesOrder',
     this.rptPath = '',
+    this.repository,
   });
 
   @override
@@ -76,14 +78,14 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         _error = null;
       });
 
-      // STATIC for now: the repository answers like the Denim "Details" API.
-      final data = await BillDetailRepository().getDetails(
-        regType: widget.regType,
-        transactionId: widget.transactionId,
-        fromDate: widget.fromDate,
-        toDate: widget.toDate,
-        userId: widget.userId,
-      );
+      final data = await (widget.repository ?? BillDetailRepository())
+          .getDetails(
+            regType: widget.regType,
+            transactionId: widget.transactionId,
+            fromDate: widget.fromDate,
+            toDate: widget.toDate,
+            userId: widget.userId,
+          );
       {
         if (data['status'] == '200' && data['result'] != null) {
           if (data['result'].isNotEmpty) {

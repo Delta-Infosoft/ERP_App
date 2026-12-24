@@ -62,7 +62,9 @@ class BillDetailItemModel {
     final double taxable = isCreditOrDebitNote
         ? (double.tryParse(json['GrossAmt']?.toString() ?? '0') ?? 0.0)
         : (double.tryParse(json['TaxableValue']?.toString() ?? '0') ?? 0.0);
-    final double calculatedNetAmt = taxable + cgst + sgst + igst;
+    final double cess =
+        double.tryParse(json['CessAmt']?.toString() ?? '0') ?? 0.0;
+    final double calculatedNetAmt = taxable + cgst + sgst + igst + cess;
 
     final double originalNet =
         double.tryParse(json['NetAmt']?.toString() ?? '0') ?? 0.0;

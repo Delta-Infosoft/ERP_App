@@ -8,6 +8,8 @@
 
 import 'dart:async';
 
+import 'package:erp_app/dashboard/viewmodel/dashboard_viewmodel.dart';
+import 'package:erp_app/scope/repository/scope_repository.dart';
 import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
@@ -38,6 +40,7 @@ class SessionViewModel extends GetxService with WidgetsBindingObserver {
 
   /// How long the splash waits for the server before opening the app anyway.
   static const Duration _launchWait = Duration(seconds: 8);
+  static const Duration _meWait = Duration(seconds: 3);
 
   final SessionRepository _repository;
 
@@ -69,23 +72,55 @@ class SessionViewModel extends GetxService with WidgetsBindingObserver {
   void onInit() {
     super.onInit();
     ApiClient.onSessionEnded = expired;
+    ApiClient.onForbidden = refreshRights;
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void onClose() {
     ApiClient.onSessionEnded = null;
+    ApiClient.onForbidden = null;
     WidgetsBinding.instance.removeObserver(this);
     super.onClose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _leftAt = DateTime.now();
     if (state != AppLifecycleState.resumed || !PrefConfig.isLoggedIn) return;
+    // Back after 5 minutes: menu and rights may have changed on the web.
+    final left = _leftAt;
+    _leftAt = null;
+    if (left != null &&
+        DateTime.now().difference(left) > const Duration(minutes: 5)) {
+      refreshRights();
+    }
     final end = PrefConfig.tokenExpiresAt;
     if (end != null &&
         end.difference(DateTime.now()) < const Duration(days: 1)) {
       renew();
+    }
+  }
+
+  DateTime? _leftAt;
+  DateTime? _rightsAt;
+
+  /// Ask bootstrap again (rights, menu, companies) and redraw Home. Not more than
+  /// once in 20 seconds, and never while signed out.
+  Future<void> refreshRights() async {
+    final now = DateTime.now();
+    if (!PrefConfig.isLoggedIn ||
+        (_rightsAt != null &&
+            now.difference(_rightsAt!) < const Duration(seconds: 20))) {
+      return;
+    }
+    _rightsAt = now;
+    if (Get.isRegistered<DashboardViewModel>()) {
+      await Get.find<DashboardViewModel>().load();
+    } else {
+      try {
+        await ScopeRepository.bootstrap(ApiClient());
+      } catch (_) {}
     }
   }
 
@@ -105,6 +140,27 @@ class SessionViewModel extends GetxService with WidgetsBindingObserver {
     }
   }
 
+  /// Update the saved user. Offline keeps what is saved; a 401 ends the session.
+  Future<void> loadMe() async {
+    final old = PrefConfig.token;
+    try {
+      final res = await _repository.me();
+      // Signed out (or in again) while waiting: leave that session alone.
+      if (PrefConfig.token != old) return;
+      await PrefConfig.saveUser(
+        userName: res.user.userName,
+        displayName: res.user.name,
+        role: res.user.role,
+        mobileNo: res.user.mobileNo,
+        companyName: '', // the company shown is the one the user chose
+      );
+    } catch (e, s) {
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: 'Who is signed in');
+      }
+    }
+  }
+
   /// At launch: is there still a session?
   Future<SessionState> restore() async {
     if (!PrefConfig.isLoggedIn) return const SessionState(false);
@@ -118,6 +174,10 @@ class SessionViewModel extends GetxService with WidgetsBindingObserver {
           end != null &&
           end.isBefore(DateTime.now())) {
         expired(endedMessage);
+      }
+      // Name, role and company may have changed on the web since sign-in.
+      if (PrefConfig.isLoggedIn) {
+        await loadMe().timeout(_meWait, onTimeout: () {});
       }
       return SessionState(
         _restoreMessage.isEmpty && PrefConfig.isLoggedIn,

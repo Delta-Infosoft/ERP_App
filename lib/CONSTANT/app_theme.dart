@@ -2,6 +2,7 @@
 // Builds the app's ThemeData from the company theme.
 // Screens read colours and fonts ONLY through AppBrand.of(context) — never hard-code a brand colour or font.
 
+import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/common/widget/denim_scale.dart';
 import 'package:erp_app/theme/model/company_theme_model.dart';
 import 'package:erp_app/theme/viewmodel/theme_viewmodel.dart';
@@ -35,6 +36,9 @@ class AppBrand extends ThemeExtension<AppBrand> {
   /// Google Fonts family name (from the theme API).
   final String fontFamily;
 
+  /// True for the dark palette.
+  final bool isDark;
+
   const AppBrand({
     required this.brand,
     required this.header,
@@ -50,6 +54,7 @@ class AppBrand extends ThemeExtension<AppBrand> {
     required this.pending,
     required this.info,
     required this.fontFamily,
+    this.isDark = false,
   });
 
   static AppBrand of(BuildContext context) =>
@@ -57,15 +62,78 @@ class AppBrand extends ThemeExtension<AppBrand> {
       AppTheme.brandFor(CompanyTheme.app);
 
   /// [brand] mixed into white: 0.05 = banner fill, 0.10 = selected tab, 0.20 = soft border.
-  Color tint(double alpha) =>
-      Color.alphaBlend(brand.withValues(alpha: alpha), Colors.white);
+  Color tint(double alpha) => Color.alphaBlend(
+    brand.withValues(alpha: isDark ? alpha * 1.6 : alpha),
+    isDark ? surface : Colors.white,
+  );
 
   /// "Can approve" chip.
-  Color get approvedBg =>
-      Color.alphaBlend(approved.withValues(alpha: 0.12), Colors.white);
-  Color get approvedBorder =>
-      Color.alphaBlend(approved.withValues(alpha: 0.32), Colors.white);
-  Color get approvedText => Color.lerp(approved, Colors.black, 0.45)!;
+  Color get approvedBg => _soft(approved, 0.12);
+  Color get approvedBorder => _soft(approved, 0.32);
+  Color get approvedText => Color.lerp(
+    approved,
+    isDark ? Colors.white : Colors.black,
+    isDark ? 0.45 : 0.45,
+  )!;
+
+  // ── Neutral and status colours. Light = the app's fixed colours (AppColors), unchanged;
+  //    dark = made from the dark palette. Screens use these instead of AppColors. ──
+  Color _soft(Color c, double alpha) => Color.alphaBlend(
+    c.withValues(alpha: isDark ? alpha * 1.5 : alpha),
+    isDark ? surface : Colors.white,
+  );
+  Color _onSoft(Color c, Color light) =>
+      isDark ? Color.lerp(c, Colors.white, 0.45)! : light;
+
+  /// A soft grey fill (fields, segmented control, tracks).
+  Color get fieldFill => isDark
+      ? Color.alphaBlend(textMuted.withValues(alpha: 0.14), surface)
+      : AppColors.fieldFill;
+  Color get segmentBg => isDark ? fieldFill : AppColors.segmentBg;
+  Color get track => isDark ? fieldFill : AppColors.track;
+  Color get chartEmpty => isDark ? border : AppColors.chartEmpty;
+  Color get inputBorder => isDark ? border : AppColors.inputBorder;
+  Color get chipBorder => isDark ? border : AppColors.chipBorder;
+  Color get borderSoft => isDark ? border : AppColors.borderSoft;
+  Color get hintText => isDark ? textMuted : AppColors.hintText;
+  Color get chevron => isDark ? textMuted : AppColors.chevron;
+  Color get labelText => isDark ? textMuted : AppColors.labelText;
+  Color get chipText => isDark ? text : AppColors.chipText;
+  Color get navInactive => isDark ? textMuted : AppColors.navInactive;
+  Color get badgeMuteBg => isDark ? fieldFill : AppColors.badgeMuteBg;
+  Color get badgeMuteText => isDark ? textMuted : AppColors.badgeMuteText;
+
+  Color get badgeOkBg => isDark ? _soft(approved, 0.12) : AppColors.badgeOkBg;
+  Color get badgeOkText => _onSoft(approved, AppColors.badgeOkText);
+  Color get badgeOkBorder =>
+      isDark ? _soft(approved, 0.3) : AppColors.badgeOkBorder;
+  Color get badgeNoBg => isDark ? _soft(rejected, 0.12) : AppColors.badgeNoBg;
+  Color get badgeNoText => _onSoft(rejected, AppColors.badgeNoText);
+  Color get badgeNoBorder =>
+      isDark ? _soft(rejected, 0.3) : AppColors.badgeNoBorder;
+  Color get badgeWaitBg =>
+      isDark ? _soft(pending, 0.12) : AppColors.badgeWaitBg;
+  Color get badgeWaitText => _onSoft(pending, AppColors.badgeWaitText);
+  Color get badgeWaitBorder =>
+      isDark ? _soft(pending, 0.3) : AppColors.badgeWaitBorder;
+  Color get noteBg => badgeWaitBg;
+  Color get noteBorder => badgeWaitBorder;
+  Color get noteText => badgeWaitText;
+
+  Color get toastOkBg => isDark ? badgeOkBg : AppColors.toastOkBg;
+  Color get toastOkText => isDark ? badgeOkText : AppColors.toastOkText;
+  Color get toastOkBorder => isDark ? badgeOkBorder : AppColors.toastOkBorder;
+  Color get toastBadBg => isDark ? badgeNoBg : AppColors.toastBadBg;
+  Color get toastBadText => isDark ? badgeNoText : AppColors.toastBadText;
+  Color get toastBadBorder => isDark ? badgeNoBorder : AppColors.toastBadBorder;
+  Color get badge => isDark ? badgeNoText : AppColors.badge;
+  Color get badgeBg => isDark ? badgeNoBg : AppColors.badgeBg;
+
+  /// Amounts in (credit) and out (debit).
+  Color get amountCr =>
+      isDark ? Color.lerp(approved, Colors.white, 0.3)! : AppColors.amountCr;
+  Color get amountDr =>
+      isDark ? Color.lerp(rejected, Colors.white, 0.3)! : AppColors.amountDr;
 
   /// Text in the theme font. Use this for every Text in the app.
   TextStyle font({
@@ -122,6 +190,7 @@ class AppBrand extends ThemeExtension<AppBrand> {
       pending: l(pending, other.pending),
       info: l(info, other.info),
       fontFamily: t < 0.5 ? fontFamily : other.fontFamily,
+      isDark: t < 0.5 ? isDark : other.isDark,
     );
   }
 }
@@ -129,11 +198,14 @@ class AppBrand extends ThemeExtension<AppBrand> {
 class AppTheme {
   AppTheme._();
 
-  static AppBrand brandFor(CompanyTheme t) {
-    final p = t.light;
+  /// The colours of a company theme, light or dark.
+  /// Dark: buttons use `primaryLight`, the top panel uses `primary` (as the guide says).
+  static AppBrand brandFor(CompanyTheme t, {bool dark = false}) {
+    final p = dark ? t.dark : t.light;
     return AppBrand(
-      brand: t.primary,
-      header: t.primaryDark,
+      isDark: dark,
+      brand: dark ? t.primaryLight : t.primary,
+      header: dark ? t.primary : t.primaryDark,
       onBrand: t.onPrimary,
       accent: t.accent,
       background: p.background,
@@ -158,21 +230,25 @@ class AppTheme {
     }
   }
 
-  static ThemeData build(CompanyTheme t) {
-    final brand = brandFor(t);
-    final scheme = ColorScheme.fromSeed(seedColor: brand.brand).copyWith(
-      primary: brand.brand,
-      onPrimary: brand.onBrand,
-      secondary: brand.accent,
-      surface: brand.surface,
-      onSurface: brand.text,
-      onSurfaceVariant: brand.textMuted,
-      outlineVariant: brand.border,
-      error: brand.rejected,
-    );
+  static ThemeData build(CompanyTheme t, {bool dark = false}) {
+    final brand = brandFor(t, dark: dark);
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: brand.brand,
+          brightness: dark ? Brightness.dark : Brightness.light,
+        ).copyWith(
+          primary: brand.brand,
+          onPrimary: brand.onBrand,
+          secondary: brand.accent,
+          surface: brand.surface,
+          onSurface: brand.text,
+          onSurfaceVariant: brand.textMuted,
+          outlineVariant: brand.border,
+          error: brand.rejected,
+        );
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      brightness: dark ? Brightness.dark : Brightness.light,
       colorScheme: scheme,
       scaffoldBackgroundColor: brand.background,
       textTheme: _textTheme(t.font.family)
@@ -180,13 +256,13 @@ class AppTheme {
       dividerColor: brand.border,
       splashFactory: InkRipple.splashFactory,
       extensions: [brand],
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         elevation: 0,
         scrolledUnderElevation: 0,
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
-          statusBarIconBrightness: Brightness.dark,
-          statusBarBrightness: Brightness.light,
+          statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: dark ? Brightness.dark : Brightness.light,
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: brand.brand),
@@ -209,8 +285,11 @@ Color get kBrandColor => AppTheme.brandFor(ThemeViewModel.to.theme.value).brand;
 Color get kAccentColor =>
     AppTheme.brandFor(ThemeViewModel.to.theme.value).accent;
 
-/// Denim's `TextStyle(...)` in Denim's font: the Denim app's theme is Nunito Sans
-/// (`GoogleFonts.nunitoSansTextTheme()`), and its screens inherit it. Same family, so same look.
+/// The company theme's font, so every screen uses the same one.
+String get _appFont =>
+    AppTheme.brandFor(ThemeViewModel.to.theme.value).fontFamily;
+
+/// `TextStyle(...)` in the app's font, for the screens that style text directly.
 TextStyle appTextStyle({
   Color? color,
   double? fontSize,
@@ -235,8 +314,8 @@ TextStyle appTextStyle({
     return style.copyWith(fontFamily: AppBrand.testFontFamily);
   }
   try {
-    // Picks the Nunito Sans file for this weight (bold text uses the real bold font).
-    return GoogleFonts.nunitoSans(textStyle: style);
+    // Picks the file for this weight (bold text uses the real bold font).
+    return GoogleFonts.getFont(_appFont, textStyle: style);
   } catch (_) {
     return style;
   }
@@ -259,7 +338,6 @@ Future<void> preloadAppFonts(
   try {
     for (final w in weights) {
       GoogleFonts.getFont(family, fontWeight: w);
-      GoogleFonts.nunitoSans(fontWeight: w);
     }
     await GoogleFonts.pendingFonts().timeout(timeout);
   } catch (_) {
@@ -267,17 +345,17 @@ Future<void> preloadAppFonts(
   }
 }
 
-/// Family name Denim's text resolves to (Nunito Sans, as its app theme sets it).
+/// Family name the app's font resolves to, for text fields that need a name.
 String? get denimFontFamily {
   try {
-    return GoogleFonts.nunitoSans().fontFamily;
+    return GoogleFonts.getFont(_appFont).fontFamily;
   } catch (_) {
     return null;
   }
 }
 
-/// Wraps a ported Denim screen in Denim's text theme (Nunito Sans), so every text and field
-/// on it, styled or not, renders as on the Denim app. Colours still come from the company theme.
+/// Wraps a ported Denim screen: its layout scale, and the app's font for every
+/// text and field on it, styled or not. Colours come from the company theme.
 Widget denimTextTheme(BuildContext context, Widget child) {
   // Denim's 480 px layout, scaled to the phone (as its ResponsiveWrapper does).
   child = DenimScale(child: child);
@@ -285,7 +363,7 @@ Widget denimTextTheme(BuildContext context, Widget child) {
   final theme = Theme.of(context);
   TextTheme text;
   try {
-    text = GoogleFonts.nunitoSansTextTheme(theme.textTheme);
+    text = GoogleFonts.getTextTheme(_appFont, theme.textTheme);
   } catch (_) {
     text = theme.textTheme;
   }

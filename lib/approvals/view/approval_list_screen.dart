@@ -21,10 +21,17 @@ class ApprovalListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final args = (Get.arguments as Map?) ?? const {};
     final code = args['code']?.toString() ?? 'PO';
-    final vm = Get.put(
-      ApprovalListViewModel(code: code, canApprove: args['canApprove'] == true),
-      tag: code,
-    );
+    final entityType = args['entityType']?.toString() ?? code;
+    final vm = Get.isRegistered<ApprovalListViewModel>(tag: code)
+        ? Get.find<ApprovalListViewModel>(tag: code)
+        : Get.put(
+            ApprovalListViewModel(
+              code: code,
+              entityType: entityType,
+              canApprove: args['canApprove'] == true,
+            ),
+            tag: code,
+          );
     final d = DocTypeModel.of(code);
     final b = AppBrand.of(context);
 
@@ -85,7 +92,7 @@ class ApprovalListScreen extends StatelessWidget {
                             style: b.font(
                               size: 13,
                               weight: FontWeight.w700,
-                              color: const Color(0xFF6B3A05),
+                              color: b.badgeWaitText,
                             ),
                           ),
                           TextSpan(
@@ -125,7 +132,12 @@ class ApprovalListScreen extends StatelessWidget {
                         AppRoutes.approvalDetail,
                         arguments: {'code': code, 'id': doc.id},
                       ),
-                      onApprove: () => vm.approve([doc.id]),
+                      onApprove: () => vm.needsOwnScreen(doc.id)
+                          ? Get.toNamed(
+                              AppRoutes.approvalDetail,
+                              arguments: {'code': code, 'id': doc.id},
+                            )
+                          : vm.approve([doc.id]),
                       onReject: () => reject([doc.id]),
                     ),
                     const SizedBox(height: 10),
@@ -154,7 +166,7 @@ class ApprovalListScreen extends StatelessWidget {
                   label: 'Approve all',
                   kind: ActionKind.ok,
                   large: true,
-                  onTap: () => vm.approve(vm.selected.toList()),
+                  onTap: () => vm.approveFromList(vm.selected.toList()),
                 ),
               ],
             );

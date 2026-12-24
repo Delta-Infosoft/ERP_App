@@ -1,7 +1,6 @@
 // report_list_view.dart
 // Reports segment: report groups (FINANCIAL, SALES, …) with one row per report.
 
-import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
@@ -14,18 +13,25 @@ class ReportListView extends StatelessWidget {
 
   const ReportListView({super.key, required this.groups, required this.onOpen});
 
-  static String iconOf(String id) => switch (id) {
-    'pl' => AppIcons.calc,
-    'bs' => AppIcons.ledger,
-    'tb' || 'daybook' => AppIcons.book,
-    'top10' || 'topsup' => AppIcons.users,
-    'outst' => AppIcons.coins,
-    'pendpo' => AppIcons.tag,
-    'stock' => AppIcons.stock,
-    'ageing' => AppIcons.box,
-    'reorder' => AppIcons.alert,
-    _ => AppIcons.file,
-  };
+  static String iconOf(String id) {
+    final k = id.toLowerCase();
+    if (k.contains('profit') || k == 'pl') return AppIcons.calc;
+    if (k.contains('ledger') || k == 'bs') return AppIcons.ledger;
+    if (k.contains('trial') || k.contains('daybook') || k == 'tb') {
+      return AppIcons.book;
+    }
+    if (k.contains('party') || k.contains('customer') || k.contains('sup')) {
+      return AppIcons.users;
+    }
+    if (k.contains('outstanding') || k == 'outst') return AppIcons.coins;
+    if (k.contains('purchase') || k.contains('po') || k == 'pendpo') {
+      return AppIcons.tag;
+    }
+    if (k.contains('stock') || k.contains('inventory')) return AppIcons.stock;
+    if (k.contains('ageing')) return AppIcons.box;
+    if (k.contains('reorder')) return AppIcons.alert;
+    return AppIcons.file;
+  }
 
   /// Tile colours cycle green, teal, amber, pink (green follows the theme).
   static (Color, Color) tileColors(AppBrand b, int i) => switch (i % 4) {
@@ -55,13 +61,19 @@ class ReportListView extends StatelessWidget {
             ),
           ),
           for (var i = 0; i < g.items.length; i++) ...[
-            _ReportRow(
-              report: g.items[i],
-              locked: g.locked,
-              colors: g.locked
-                  ? (AppColors.badgeMuteBg, AppColors.badgeMuteText)
-                  : tileColors(b, i),
-              onTap: () => onOpen(g, g.items[i]),
+            Builder(
+              builder: (_) {
+                final item = g.items[i];
+                final isLocked = g.locked || !item.access;
+                return _ReportRow(
+                  report: item,
+                  locked: isLocked,
+                  colors: isLocked
+                      ? (b.badgeMuteBg, b.badgeMuteText)
+                      : tileColors(b, i),
+                  onTap: () => onOpen(g, item),
+                );
+              },
             ),
             const SizedBox(height: 8),
           ],
@@ -107,19 +119,20 @@ class _ReportRow extends StatelessWidget {
                   report.name,
                   style: b.font(size: 14, weight: FontWeight.w600),
                 ),
-                const SizedBox(height: 2),
-                Text(report.desc, style: b.font(size: 12, color: b.textMuted)),
+                if (report.desc.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    report.desc,
+                    style: b.font(size: 12, color: b.textMuted),
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(width: 12),
           locked
               ? const StatusBadge('No access', icon: AppIcons.lock)
-              : const AppIcon(
-                  AppIcons.chevronRight,
-                  size: 18,
-                  color: AppColors.chevron,
-                ),
+              : AppIcon(AppIcons.chevronRight, size: 18, color: b.chevron),
         ],
       ),
     );

@@ -21,27 +21,30 @@ class RoundIconButton extends StatelessWidget {
     final b = AppBrand.of(context);
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: b.surface,
-        shape: const CircleBorder(),
-        elevation: 0,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Color(0x0F000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 2),
-                ),
-              ],
+      // The shadow sits behind a filled circle: on an empty box it showed
+      // through as a grey smudge.
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: b.surface,
+          shape: BoxShape.circle,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0F000000),
+              blurRadius: 8,
+              offset: Offset(0, 2),
             ),
-            child: Icon(icon, color: b.brand, size: 20),
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child: Icon(icon, color: b.brand, size: 20),
+            ),
           ),
         ),
       ),

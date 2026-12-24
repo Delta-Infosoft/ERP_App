@@ -1,6 +1,9 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
-// receipt_register_viewmodel.dart — Denim's ReceiptRegisterController (static data via the repository).
+// receipt_register_viewmodel.dart — Denim's ReceiptRegisterController (live data via the repository).
 
+import 'package:erp_app/common/widget/app_toast.dart';
+import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -180,7 +183,17 @@ class ReceiptRegisterViewModel extends GetxController {
   }
 
   String _formatDate(DateTime date) {
-    return DateFormat(PrefConfig.dateFormat).format(date).toUpperCase();
+    return DateFormat('yyyy-MM-dd').format(date);
+  }
+
+  void _reportError(Object e, StackTrace s) {
+    if (e is! ApiException) {
+      AppErrorReporter.report(e, s, reason: 'receipts load failed: $e');
+    }
+    AppToast.show(
+      e is ApiException ? e.message : 'Could not load receipts.',
+      kind: ToastKind.bad,
+    );
   }
 
   Future<void> fetchBillData() async {
@@ -191,11 +204,13 @@ class ReceiptRegisterViewModel extends GetxController {
         toDate: _formatDate(selectedDateRange.value.end),
         screenType: 'Receipt',
         type: 'Bill',
-        lgrId: selectedLgrCodes.join(','),
+        lgrId: selectedLgrCodes.join('\n'),
         lgrGrpId: selectedLgrGrpId.value,
         voucherTypeId: selectedVTId.value,
       );
       updateBillPagedItems(resetPage: true);
+    } catch (e, s) {
+      _reportError(e, s);
     } finally {
       isBillLoading.value = false;
       hasFetched.value = true;
@@ -251,6 +266,8 @@ class ReceiptRegisterViewModel extends GetxController {
             : null,
       );
       updateLedgerPagedItems(resetPage: true);
+    } catch (e, s) {
+      _reportError(e, s);
     } finally {
       isLgrLoading.value = false;
     }
@@ -275,6 +292,8 @@ class ReceiptRegisterViewModel extends GetxController {
         screenType: 'Receipt',
         type: 'LGRGRP',
       );
+    } catch (e, s) {
+      _reportError(e, s);
     } finally {
       isLgrGrpLoading.value = false;
     }
@@ -289,6 +308,8 @@ class ReceiptRegisterViewModel extends GetxController {
         screenType: 'Receipt',
         type: 'VT',
       );
+    } catch (e, s) {
+      _reportError(e, s);
     } finally {
       isVTLoading.value = false;
     }
@@ -303,6 +324,8 @@ class ReceiptRegisterViewModel extends GetxController {
         screenType: 'Receipt',
         type: 'Month',
       );
+    } catch (e, s) {
+      _reportError(e, s);
     } finally {
       isMonthLoading.value = false;
     }

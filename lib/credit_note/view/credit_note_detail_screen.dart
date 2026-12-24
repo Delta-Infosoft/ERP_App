@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // credit_note_detail_screen.dart — the Denim app's CreditNoteDetailScreen (colours follow the theme, static data).
 
+import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
@@ -13,7 +14,6 @@ import 'package:erp_app/credit_note/viewmodel/credit_note_register_viewmodel.dar
 import 'package:erp_app/bill_detail/view/bill_detail_screen.dart';
 import 'package:erp_app/common/widget/skeleton_widget.dart';
 import 'package:erp_app/common/utils/date_extension.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:erp_app/common/widget/common_date_filter_sheet.dart';
 import 'package:erp_app/common/widget/pagination_bar.dart';
@@ -728,6 +728,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
         padding: EdgeInsets.symmetric(horizontal: 16),
         controller: _tabScrollController,
         scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
         itemCount: tabs.length,
         itemBuilder: (context, index) {
           bool isSelected = selectedTab == index;
@@ -911,7 +912,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                     Expanded(
                       child: Text(
                         item.month,
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -925,7 +926,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                         Text(
                           '₹ ${creditNoteController.formatWithCommas(isNet ? item.grandTotalAmt : item.amount)}',
                           textAlign: TextAlign.right,
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -936,7 +937,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                         Text(
                           'Cr',
                           textAlign: TextAlign.right,
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -982,6 +983,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
               margin: EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
                 child: Row(
                   children: List.generate(
                     creditNoteController.selectedLgrNames.length,
@@ -1040,7 +1042,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                 final bill = creditNoteController.billPagedItems[index];
                 return InkWell(
                   onTap: () {
-                    Get.to(
+                    toLight(
                       () => BillDetailScreen(
                         billNo: bill.voucherNo,
                         partyName:
@@ -1097,7 +1099,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                                 padding: EdgeInsets.only(right: 32.0),
                                 child: TextScroll(
                                   "${bill.lgrName.replaceAll("u0026", "&")}    ",
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w400,
                                     color: Colors.black,
@@ -1115,7 +1117,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                               SizedBox(height: 4),
                               Text(
                                 '${bill.formattedDate} | ${bill.voucherNo}',
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w400,
                                   color: Color(0xff9E9E9E),
@@ -1131,7 +1133,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                             Text(
                               '₹ ${creditNoteController.formatWithCommas(isNet ? bill.netAmt : bill.taxableValue)}',
                               textAlign: TextAlign.right,
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.black,
@@ -1344,7 +1346,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                               padding: EdgeInsets.only(right: 32.0),
                               child: TextScroll(
                                 "${item.lgrName ?? ''}    ",
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w400,
                                   color: Colors.black,
@@ -1364,7 +1366,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                             children: [
                               Text(
                                 '₹ ${creditNoteController.formatWithCommas(isNet ? item.netAmt : item.taxableValue)}',
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w400,
                                   color: Color(0xffBB0808),
@@ -1374,7 +1376,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                               SizedBox(width: 4),
                               Text(
                                 'Cr',
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w400,
                                   color: Color(0xffBB0808),
@@ -1461,7 +1463,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                   Expanded(
                     child: Text(
                       item.voucherTypeName,
-                      style: GoogleFonts.inter(
+                      style: appTextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w400,
                         color: Colors.black,
@@ -1474,7 +1476,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                     children: [
                       Text(
                         '₹ ${creditNoteController.formatWithCommas(isNet ? item.netAmt : item.taxableValue)}',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -1484,7 +1486,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                       SizedBox(width: 4),
                       Text(
                         'Cr',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -1561,7 +1563,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                   Expanded(
                     child: Text(
                       item.lgrGrpName,
-                      style: GoogleFonts.inter(
+                      style: appTextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w400,
                         color: Colors.black,
@@ -1574,7 +1576,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                     children: [
                       Text(
                         '₹ ${creditNoteController.formatWithCommas(isNet ? item.netAmt : item.taxableValue)}',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -1584,7 +1586,7 @@ class _CreditNoteDetailScreenState extends State<CreditNoteDetailScreen>
                       SizedBox(width: 4),
                       Text(
                         'Cr',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),

@@ -1,7 +1,9 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
-// debit_note_viewmodel.dart — Denim's DebitNoteController (static data via the repository).
+// debit_note_viewmodel.dart — Denim's DebitNoteController (live data via the repository).
 
 // Debit Note Controller - Specialized version
+import 'package:erp_app/common/widget/app_toast.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:flutter/material.dart';
@@ -191,6 +193,16 @@ class DebitNoteViewModel extends GetxController {
     hasFetched.value = true;
   }
 
+  void _reportError(Object e, StackTrace s, String reason) {
+    if (e is! ApiException) {
+      AppErrorReporter.report(e, s, reason: reason);
+    }
+    AppToast.show(
+      e is ApiException ? e.message : 'Could not load debit notes.',
+      kind: ToastKind.bad,
+    );
+  }
+
   @override
   void onInit() {
     super.onInit();
@@ -204,7 +216,10 @@ class DebitNoteViewModel extends GetxController {
       _isInitialized = true;
     }
     ever(selectedLgrCodes, (_) {
-      fetchBillData();
+      // Clearing an empty filter must not ask for bills nobody is looking at.
+      if (selectedLgrCodes.isNotEmpty || billData.isNotEmpty) {
+        fetchBillData();
+      }
     });
     ever(billData, (_) {
       updateBillPagedItems(resetPage: true);
@@ -277,11 +292,7 @@ class DebitNoteViewModel extends GetxController {
       monthData.value = result;
       hasFetched.value = true;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching debit note month data: $e',
-      );
+      _reportError(e, s, 'Error fetching debit note month data: $e');
     } finally {
       isLoading.value = false;
     }
@@ -303,11 +314,7 @@ class DebitNoteViewModel extends GetxController {
       billData.value = result;
       updateBillPagedItems(resetPage: true);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching debit note bill data: $e',
-      );
+      _reportError(e, s, 'Error fetching debit note bill data: $e');
     } finally {
       isBillLoading.value = false;
     }
@@ -364,11 +371,7 @@ class DebitNoteViewModel extends GetxController {
       lgrData.value = result;
       updateLedgerPagedItems(resetPage: true);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching debit note ledger data: $e',
-      );
+      _reportError(e, s, 'Error fetching debit note ledger data: $e');
     } finally {
       isLgrLoading.value = false;
     }
@@ -398,11 +401,7 @@ class DebitNoteViewModel extends GetxController {
 
       vtData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching debit note voucher type data: $e',
-      );
+      _reportError(e, s, 'Error fetching debit note voucher type data: $e');
     } finally {
       isVTLoading.value = false;
     }
@@ -420,11 +419,7 @@ class DebitNoteViewModel extends GetxController {
 
       lgrGrpData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching debit note ledger group data: $e',
-      );
+      _reportError(e, s, 'Error fetching debit note ledger group data: $e');
     } finally {
       isLgrGrpLoading.value = false;
     }
@@ -442,11 +437,7 @@ class DebitNoteViewModel extends GetxController {
 
       stockItemData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching debit note stock item data: $e',
-      );
+      _reportError(e, s, 'Error fetching debit note stock item data: $e');
     } finally {
       isStockItemLoading.value = false;
     }
@@ -464,11 +455,7 @@ class DebitNoteViewModel extends GetxController {
 
       stockCategoryData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching debit note stock category data: $e',
-      );
+      _reportError(e, s, 'Error fetching debit note stock category data: $e');
     } finally {
       isStockCategoryLoading.value = false;
     }
@@ -486,11 +473,7 @@ class DebitNoteViewModel extends GetxController {
 
       stockGroupData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching debit note stock group data: $e',
-      );
+      _reportError(e, s, 'Error fetching debit note stock group data: $e');
     } finally {
       isStockGroupLoading.value = false;
     }

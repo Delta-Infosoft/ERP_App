@@ -1,7 +1,6 @@
 // entry_screen.dart
-// Entry tab ("New entry"): the forms the user may open, with their rights.
+// Entry tab ("New entry"): the forms the user may open from `start/bootstrap`, with their rights.
 
-import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/model/doc_type_model.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
@@ -35,12 +34,36 @@ class EntryScreen extends StatelessWidget {
                   style: b.font(size: 12, color: b.textMuted),
                 ),
                 const SizedBox(height: 10),
+                if (vm.forms.isEmpty)
+                  AppCard(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      children: [
+                        Text(
+                          'No entry forms available',
+                          style: b.font(size: 14, weight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Your role does not have any mobile entry forms enabled.',
+                          textAlign: TextAlign.center,
+                          style: b.font(size: 13, color: b.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
                 for (final f in vm.forms) ...[
-                  _EntryCard(
-                    doc: DocTypeModel.of(f.code),
-                    rightLabel: vm.rightLabel(f),
-                    canCreate: f.canCreate,
-                    onTap: () => vm.open(f),
+                  Builder(
+                    builder: (_) {
+                      final doc = DocTypeModel.of(f.code);
+                      return _EntryCard(
+                        doc: doc,
+                        title: f.label.isNotEmpty ? f.label : doc.name,
+                        rightLabel: vm.rightLabel(f),
+                        canCreate: f.canCreate,
+                        onTap: () => vm.open(f),
+                      );
+                    },
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -55,12 +78,14 @@ class EntryScreen extends StatelessWidget {
 
 class _EntryCard extends StatelessWidget {
   final DocTypeModel doc;
+  final String title;
   final String rightLabel;
   final bool canCreate;
   final VoidCallback onTap;
 
   const _EntryCard({
     required this.doc,
+    required this.title,
     required this.rightLabel,
     required this.canCreate,
     required this.onTap,
@@ -86,12 +111,11 @@ class _EntryCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  doc.name,
-                  style: b.font(size: 14, weight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
-                Text(doc.desc, style: b.font(size: 12, color: b.textMuted)),
+                Text(title, style: b.font(size: 14, weight: FontWeight.w600)),
+                if (doc.desc.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(doc.desc, style: b.font(size: 12, color: b.textMuted)),
+                ],
                 const SizedBox(height: 6),
                 StatusBadge(
                   rightLabel,
@@ -105,11 +129,7 @@ class _EntryCard extends StatelessWidget {
               ? AppIcon(AppIcons.plus, size: 18, color: b.brand)
               : Semantics(
                   label: 'Locked',
-                  child: const AppIcon(
-                    AppIcons.lock,
-                    size: 18,
-                    color: AppColors.chevron,
-                  ),
+                  child: AppIcon(AppIcons.lock, size: 18, color: b.chevron),
                 ),
         ],
       ),

@@ -62,6 +62,41 @@ class PrefConfig {
     await prefs.setString(PrefConstant.mobileNo, mobileNo);
     await prefs.setString(PrefConstant.companyName, companyName);
     await prefs.setString(PrefConstant.finYearName, finYearName);
+    // A new sign-in starts from the user's own default company and year.
+    await prefs.remove(PrefConstant.companyId);
+    await prefs.remove(PrefConstant.fiscalYearId);
+  }
+
+  /// Remember the company and year the user works in.
+  static Future<void> saveScope({
+    required String companyId,
+    required String fiscalYearId,
+    required String companyName,
+    required String finYearName,
+  }) async {
+    await prefs.setString(PrefConstant.companyId, companyId);
+    await prefs.setString(PrefConstant.fiscalYearId, fiscalYearId);
+    await prefs.setString(PrefConstant.companyName, companyName);
+    await prefs.setString(PrefConstant.finYearName, finYearName);
+  }
+
+  /// Refresh the saved user's details; an empty value keeps what was saved.
+  static Future<void> saveUser({
+    required String userName,
+    required String displayName,
+    required String role,
+    required String mobileNo,
+    required String companyName,
+  }) async {
+    for (final e in {
+      PrefConstant.userName: userName,
+      PrefConstant.displayName: displayName,
+      PrefConstant.userRole: role,
+      PrefConstant.mobileNo: mobileNo,
+      PrefConstant.companyName: companyName,
+    }.entries) {
+      if (e.value.isNotEmpty) await prefs.setString(e.key, e.value);
+    }
   }
 
   static String _s(String key, [String fallback = '']) =>
@@ -80,6 +115,14 @@ class PrefConfig {
   static String get mobileNo => _s(PrefConstant.mobileNo);
   static String get companyName => _s(PrefConstant.companyName);
   static String get finYearName => _s(PrefConstant.finYearName);
+  static String get companyId => _s(PrefConstant.companyId);
+  static String get fiscalYearId => _s(PrefConstant.fiscalYearId);
+
+  /// What `start/bootstrap` is asked: the chosen company and year (none = the defaults).
+  static Map<String, dynamic> get scopeBody => {
+    if (companyId.isNotEmpty) 'companyId': companyId,
+    if (fiscalYearId.isNotEmpty) 'fiscalYearId': fiscalYearId,
+  };
 
   /// A random id made once per install.
   static Future<String> installId() async {
@@ -103,6 +146,11 @@ class PrefConfig {
   }
 
   // ── Theme (kept across sign-out, so sign-in shows the company's colours) ──
+  /// Light, dark or follow the phone: 'system' (default), 'light', 'dark'.
+  static String get themeMode => _s(PrefConstant.themeMode, 'system');
+  static Future<void> saveThemeMode(String v) =>
+      prefs.setString(PrefConstant.themeMode, v);
+
   static String get lastTheme => _s(PrefConstant.lastTheme);
 
   static Future<void> saveLastTheme(String themeJson) async {
@@ -136,6 +184,8 @@ class PrefConfig {
       PrefConstant.userRole,
       PrefConstant.mobileNo,
       PrefConstant.finYearName,
+      PrefConstant.companyId,
+      PrefConstant.fiscalYearId,
     ]) {
       await prefs.remove(key);
     }

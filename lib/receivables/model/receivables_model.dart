@@ -54,6 +54,8 @@ class ReceivablesModel {
 }
 
 class ReceivableResult {
+  /// The server's id of the party, to fetch its open bills.
+  String? partyId;
   String? partyName;
   String? type;
   String? invoiceNo;
@@ -67,7 +69,12 @@ class ReceivableResult {
   String? otherAdjustment;
   double? unAppliedAmt;
 
+  /// The document behind the bill, when the server names one.
+  String documentType = '';
+  String documentId = '';
+
   ReceivableResult({
+    this.partyId,
     this.partyName,
     this.type,
     this.invoiceNo,
@@ -80,6 +87,8 @@ class ReceivableResult {
     this.recAmt,
     this.otherAdjustment,
     this.unAppliedAmt,
+    this.documentType = '',
+    this.documentId = '',
   });
 
   ReceivableResult.fromJson(Map<String, dynamic> json) {

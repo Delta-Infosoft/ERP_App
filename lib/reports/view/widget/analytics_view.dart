@@ -70,180 +70,190 @@ class AnalyticsView extends StatelessWidget {
         const SizedBox(height: 12),
 
         // KPIs
-        TwoColumnGrid(
-          children: [
-            for (var i = 0; i < data.kpis.length; i++)
-              KpiCard(
-                accent: _accents[i % _accents.length],
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    KpiLabel(data.kpis[i].label),
-                    const SizedBox(height: 2),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        data.kpis[i].amount != null
-                            ? AmountFormat.short(data.kpis[i].amount!)
-                            : data.kpis[i].text,
-                        maxLines: 1,
-                        style: b.font(
-                          size: 19,
-                          weight: FontWeight.w700,
-                          letterSpacing: -0.3,
+        if (data.kpis.isNotEmpty) ...[
+          TwoColumnGrid(
+            children: [
+              for (var i = 0; i < data.kpis.length; i++)
+                KpiCard(
+                  accent: _accents[i % _accents.length],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      KpiLabel(data.kpis[i].label),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          data.kpis[i].amount != null
+                              ? AmountFormat.short(data.kpis[i].amount!)
+                              : data.kpis[i].text,
+                          maxLines: 1,
+                          style: b.font(
+                            size: 19,
+                            weight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    StatusBadge(
-                      data.kpis[i].delta,
-                      kind: switch (data.kpis[i].trend) {
-                        KpiTrend.up => BadgeKind.ok,
-                        KpiTrend.down => BadgeKind.no,
-                        KpiTrend.flat => BadgeKind.mute,
-                      },
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-
-        // Trend
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      data.trendTitle,
-                      style: b.font(size: 16, weight: FontWeight.w700),
-                    ),
+                      const SizedBox(height: 2),
+                      StatusBadge(
+                        data.kpis[i].delta,
+                        kind: switch (data.kpis[i].trend) {
+                          KpiTrend.up => BadgeKind.ok,
+                          KpiTrend.down => BadgeKind.no,
+                          KpiTrend.flat => BadgeKind.mute,
+                        },
+                      ),
+                    ],
                   ),
-                  StatusBadge(data.finYear, kind: BadgeKind.info),
-                ],
-              ),
-              const SizedBox(height: 10),
-              _TrendBars(points: data.trend),
+                ),
             ],
           ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
+        ],
 
-        // Top customers
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                data.topTitle,
-                style: b.font(size: 16, weight: FontWeight.w700),
-              ),
-              for (final t in data.top) ...[
-                const SizedBox(height: 12),
+        // Trend
+        if (data.trend.isNotEmpty) ...[
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Row(
                   children: [
                     Expanded(
                       child: Text(
-                        t.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: b.font(size: 13, color: b.text),
+                        data.trendTitle,
+                        style: b.font(size: 16, weight: FontWeight.w700),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Text(
-                      AmountFormat.short(t.value),
-                      style: b.font(size: 14, weight: FontWeight.w600),
-                    ),
+                    if (data.finYear.isNotEmpty)
+                      StatusBadge(data.finYear, kind: BadgeKind.info),
                   ],
                 ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value: t.percent / 100,
-                    minHeight: 6,
-                    backgroundColor: AppColors.track,
-                    valueColor: const AlwaysStoppedAnimation(
-                      AppColors.progress,
-                    ),
-                  ),
-                ),
+                const SizedBox(height: 10),
+                _TrendBars(points: data.trend),
               ],
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
+        ],
 
-        // Split
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                data.splitTitle,
-                style: b.font(size: 16, weight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(7),
-                child: SizedBox(
-                  height: 14,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+        // Top customers
+        if (data.top.isNotEmpty) ...[
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  data.topTitle,
+                  style: b.font(size: 16, weight: FontWeight.w700),
+                ),
+                for (final t in data.top) ...[
+                  const SizedBox(height: 12),
+                  Row(
                     children: [
-                      for (var i = 0; i < data.split.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 2),
-                        Expanded(
-                          flex: math.max(1, data.split[i].percent),
-                          child: ColoredBox(
-                            color: AppColors.split[i % AppColors.split.length],
-                          ),
+                      Expanded(
+                        child: Text(
+                          t.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: b.font(size: 13, color: b.text),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        AmountFormat.short(t.value),
+                        style: b.font(size: 14, weight: FontWeight.w600),
+                      ),
                     ],
                   ),
+                  const SizedBox(height: 6),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: t.percent / 100,
+                      minHeight: 6,
+                      backgroundColor: b.track,
+                      valueColor: const AlwaysStoppedAnimation(
+                        AppColors.progress,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        // Split
+        if (data.split.isNotEmpty)
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  data.splitTitle,
+                  style: b.font(size: 16, weight: FontWeight.w700),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TwoColumnGrid(
-                children: [
-                  for (var i = 0; i < data.split.length; i++)
-                    Row(
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: SizedBox(
+                    height: 14,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: AppColors.split[i % AppColors.split.length],
-                            borderRadius: BorderRadius.circular(5),
+                        for (var i = 0; i < data.split.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 2),
+                          Expanded(
+                            flex: math.max(1, data.split[i].percent),
+                            child: ColoredBox(
+                              color:
+                                  AppColors.split[i % AppColors.split.length],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            data.split[i].name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: b.font(size: 12, color: b.textMuted),
-                          ),
-                        ),
-                        Text(
-                          '${data.split[i].percent}%',
-                          style: b.font(size: 13, weight: FontWeight.w600),
-                        ),
+                        ],
                       ],
                     ),
-                ],
-              ),
-            ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TwoColumnGrid(
+                  children: [
+                    for (var i = 0; i < data.split.length; i++)
+                      Row(
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color:
+                                  AppColors.split[i % AppColors.split.length],
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              data.split[i].name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: b.font(size: 12, color: b.textMuted),
+                            ),
+                          ),
+                          Text(
+                            '${data.split[i].percent}%',
+                            style: b.font(size: 13, weight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
       ],
     );
   }
@@ -284,7 +294,7 @@ class _TrendBars extends StatelessWidget {
                               height: box.maxHeight * f,
                               decoration: BoxDecoration(
                                 color: v == null
-                                    ? AppColors.chartEmpty
+                                    ? b.chartEmpty
                                     : AppColors.chartBar,
                                 borderRadius: const BorderRadius.vertical(
                                   top: Radius.circular(6),

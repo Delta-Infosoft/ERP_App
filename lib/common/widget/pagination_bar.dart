@@ -37,6 +37,16 @@ class PaginationBar extends StatelessWidget {
     }
   }
 
+  /// The theme's colour in dark mode, the usual light one otherwise.
+  static Color _tone(
+    BuildContext context,
+    Color light,
+    Color Function(AppBrand b) dark,
+  ) {
+    final b = AppBrand.of(context);
+    return b.isDark ? dark(b) : light;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (totalRecords <= 10) {
@@ -55,7 +65,7 @@ class PaginationBar extends StatelessWidget {
               : 12,
         ),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: _tone(context, Colors.white, (b) => b.surface),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.04),
@@ -63,7 +73,11 @@ class PaginationBar extends StatelessWidget {
               offset: Offset(0, -3),
             ),
           ],
-          border: Border(top: BorderSide(color: Colors.grey[200]!)),
+          border: Border(
+            top: BorderSide(
+              color: _tone(context, Colors.grey[200]!, (b) => b.track),
+            ),
+          ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.end,
@@ -85,7 +99,7 @@ class PaginationBar extends StatelessWidget {
             : 12,
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _tone(context, Colors.white, (b) => b.surface),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
@@ -93,7 +107,11 @@ class PaginationBar extends StatelessWidget {
             offset: Offset(0, -3),
           ),
         ],
-        border: Border(top: BorderSide(color: Colors.grey[200]!)),
+        border: Border(
+          top: BorderSide(
+            color: _tone(context, Colors.grey[200]!, (b) => b.track),
+          ),
+        ),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -111,6 +129,7 @@ class PaginationBar extends StatelessWidget {
 
               // Previous page button
               _buildNavButton(
+                context: context,
                 icon: Icons.chevron_left_rounded,
                 isEnabled: currentPage > 1,
                 onTap: () => onPageChanged(currentPage - 1),
@@ -148,7 +167,13 @@ class PaginationBar extends StatelessWidget {
                         color: isSelected ? kBrandColor : Colors.transparent,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: isSelected ? kBrandColor : Colors.grey[300]!,
+                          color: isSelected
+                              ? kBrandColor
+                              : _tone(
+                                  context,
+                                  Colors.grey[300]!,
+                                  (b) => b.track,
+                                ),
                           width: 1,
                         ),
                       ),
@@ -156,7 +181,13 @@ class PaginationBar extends StatelessWidget {
                       child: Text(
                         '$pageNum',
                         style: appTextStyle(
-                          color: isSelected ? Colors.white : Color(0xFF0F172A),
+                          color: isSelected
+                              ? Colors.white
+                              : _tone(
+                                  context,
+                                  Color(0xFF0F172A),
+                                  (b) => b.text,
+                                ),
                           fontWeight: isSelected
                               ? FontWeight.bold
                               : FontWeight.w600,
@@ -171,6 +202,7 @@ class PaginationBar extends StatelessWidget {
 
               // Next page button
               _buildNavButton(
+                context: context,
                 icon: Icons.chevron_right_rounded,
                 isEnabled: currentPage < totalPages,
                 onTap: () => onPageChanged(currentPage + 1),
@@ -183,6 +215,7 @@ class PaginationBar extends StatelessWidget {
   }
 
   Widget _buildNavButton({
+    required BuildContext context,
     required IconData icon,
     required bool isEnabled,
     required VoidCallback onTap,
@@ -194,10 +227,16 @@ class PaginationBar extends StatelessWidget {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: isEnabled ? Colors.white : Colors.grey[100],
+          color: isEnabled
+              ? _tone(context, Colors.white, (b) => b.surface)
+              : _tone(context, Colors.grey[100]!, (b) => b.track),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: isEnabled ? Colors.grey[300]! : Colors.grey[200]!,
+            color: _tone(
+              context,
+              isEnabled ? Colors.grey[300]! : Colors.grey[200]!,
+              (b) => b.track,
+            ),
             width: 1,
           ),
         ),
@@ -244,7 +283,7 @@ class PaginationBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           side: BorderSide(color: kBrandColor.withOpacity(0.20), width: 1),
         ),
-        color: Colors.white,
+        color: _tone(context, Colors.white, (b) => b.surface),
         position: PopupMenuPosition.under,
         offset: Offset(0, 8),
         onSelected: (int val) {
@@ -281,7 +320,13 @@ class PaginationBar extends StatelessWidget {
                           fontWeight: isSelected
                               ? FontWeight.bold
                               : FontWeight.w500,
-                          color: isSelected ? kBrandColor : Color(0xFF0F172A),
+                          color: isSelected
+                              ? kBrandColor
+                              : _tone(
+                                  context,
+                                  Color(0xFF0F172A),
+                                  (b) => b.text,
+                                ),
                         ),
                       ),
                       SizedBox(width: 12),
@@ -304,7 +349,7 @@ class PaginationBar extends StatelessWidget {
         child: Container(
           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: _tone(context, Colors.white, (b) => b.surface),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: kBrandColor.withOpacity(0.35), width: 1),
             boxShadow: [
@@ -329,7 +374,7 @@ class PaginationBar extends StatelessWidget {
                 style: appTextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Color(0xFF0F172A),
+                  color: _tone(context, Color(0xFF0F172A), (b) => b.text),
                 ),
               ),
               SizedBox(width: 4),

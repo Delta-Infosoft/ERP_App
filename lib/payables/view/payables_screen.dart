@@ -1,5 +1,6 @@
 // payables_screen.dart — the Denim app's Payables screen (colours follow the theme, static data).
 
+import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/services.dart';
@@ -550,6 +551,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
             height: 55,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
               padding: EdgeInsets.symmetric(horizontal: 16),
               itemCount: agingFilters.length,
               itemBuilder: (context, index) {
@@ -678,12 +680,11 @@ class _PayablesScreenState extends State<PayablesScreen> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: () {
-            // Fetch detailed invoices for this party
-            final invoices = controller.payablesList
-                .where((i) => i.partyName == item.partyName)
-                .toList();
-            Get.to(
+          onTap: () async {
+            if (controller.isLoading.value) return;
+            final invoices = await controller.billsOf(item);
+            if (invoices == null) return;
+            toLight(
               () => PayableDetailScreen(
                 partyName: item.partyName ?? "Unknown",
                 totalOutstanding: item.outstandingAmt,

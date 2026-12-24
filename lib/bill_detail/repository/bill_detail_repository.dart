@@ -1,8 +1,47 @@
 // bill_detail_repository.dart
-// Line items of one bill (Denim's BillDetailScreen "Details" call), for every register module.
-// STATIC for now: answers like the Denim API ({status, result}).
+// Line items of one bill (Denim's BillDetailScreen "Details" call).
+// Uses live `documents/get` (and `documents/attachment`), keeping static `_details` fallback
+// only for legacy numeric IDs of modules not yet converted to live APIs.
+
+import 'package:erp_app/CONSTANT/API_URL.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
+import 'package:erp_app/scope/repository/scope_repository.dart';
 
 class BillDetailRepository {
+  BillDetailRepository({ApiClient? api}) : _api = api ?? ApiClient();
+
+  final ApiClient _api;
+
+  static String _docTypeFor(String regType) => switch (regType) {
+    'Sales' => 'SalesInvoice',
+    'Purchase' => 'PurchaseBill',
+    _ => regType,
+  };
+
+  static String _str(
+    Map<String, dynamic> m,
+    List<String> keys, [
+    String fb = '',
+  ]) {
+    for (final k in keys) {
+      final v = m[k]?.toString().trim() ?? '';
+      if (v.isNotEmpty) return v;
+    }
+    return fb;
+  }
+
+  static String _num(
+    Map<String, dynamic> m,
+    List<String> keys, [
+    String fb = '0',
+  ]) {
+    for (final k in keys) {
+      final v = m[k]?.toString().trim() ?? '';
+      if (v.isNotEmpty && double.tryParse(v) != null) return v;
+    }
+    return fb;
+  }
+
   Future<Map<String, dynamic>> getDetails({
     required String regType,
     required String transactionId,
@@ -10,11 +49,129 @@ class BillDetailRepository {
     String toDate = '',
     String userId = '',
   }) async {
-    final rows = _details[transactionId];
-    if (rows == null) {
-      return {'status': '404', 'result': <Map<String, dynamic>>[]};
+    final legacyRows = _details[transactionId];
+    if (legacyRows != null) {
+      return {'status': '200', 'result': legacyRows};
     }
-    return {'status': '200', 'result': rows};
+
+    final scope = await ScopeRepository.ids(_api);
+    final json = await _api.post(ApiUrl.documentsGet, {
+      'companyId': scope.companyId,
+      'fiscalYearId': scope.fiscalYearId,
+      'documentType': _docTypeFor(regType),
+      'documentId': transactionId,
+    }, auth: true);
+
+    final doc = json['document'] is Map
+        ? Map<String, dynamic>.from(json['document'] as Map)
+        : const <String, dynamic>{};
+    final details = json['details'] is Map
+        ? Map<String, dynamic>.from(json['details'] as Map)
+        : const <String, dynamic>{};
+    final linesObj = details['lines'] is Map
+        ? Map<String, dynamic>.from(details['lines'] as Map)
+        : const <String, dynamic>{};
+    final columns = [
+      for (final c in linesObj['columns'] as List? ?? const [])
+        if (c is Map) Map<String, dynamic>.from(c),
+    ];
+    final firstColKey = columns.isNotEmpty
+        ? (columns.first['key']?.toString() ?? '')
+        : '';
+
+    final partyName = doc['title']?.toString() ?? '';
+    final voucherNo = doc['number']?.toString() ?? '';
+    final txDate = doc['date']?.toString() ?? '';
+
+    final mapped = <Map<String, dynamic>>[];
+    for (final raw in linesObj['rows'] as List? ?? const []) {
+      if (raw is! Map) continue;
+      final r = Map<String, dynamic>.from(raw);
+      final name = _str(r, const [
+        'item',
+        'itemName',
+        'product',
+        'name',
+        'ledger',
+        'description',
+      ], firstColKey.isNotEmpty ? (r[firstColKey]?.toString() ?? '') : '');
+      final qty = _num(r, const [
+        'qty',
+        'quantity',
+        'requestedQty',
+        'approvedQty',
+      ], '');
+      final rate = _num(r, const ['rate', 'price', 'unitPrice'], '');
+      final taxable = _num(r, const [
+        'taxable',
+        'taxableValue',
+        'amount',
+        'gross',
+        'debit',
+        'credit',
+      ], '0');
+      final cgst = _num(r, const ['cgst', 'cgstAmt'], '0');
+      final sgst = _num(r, const ['sgst', 'sgstAmt'], '0');
+      final igst = _num(r, const ['igst', 'igstAmt'], '0');
+      final net = _num(r, const [
+        'net',
+        'netAmount',
+        'total',
+        'amount',
+      ], taxable);
+      final discPct = _num(r, const [
+        'discountPercent',
+        'discPercent',
+        'discPer',
+      ], '0');
+
+      mapped.add({
+        'ItmName': name.isEmpty ? 'Item' : name,
+        'QtyPriUM': qty,
+        'UMSymbol': _str(r, const ['unit', 'uom', 'unitName']),
+        'Rate': rate,
+        'DiscPer': discPct,
+        'GrossAmt': _num(r, const ['gross', 'grossAmount'], taxable),
+        'TaxableValue': taxable,
+        'CGSTAmt': cgst,
+        'SGSTAmt': sgst,
+        'IGSTAmt': igst,
+        'CessAmt': _num(r, const ['cess', 'cessAmt'], '0'),
+        'NetAmt': net,
+        'Description': _str(r, const ['narration', 'description', 'remarks']),
+        'LgrName': partyName,
+        'VchrNo': voucherNo,
+        'TransactionDt': txDate,
+        'Type': regType,
+      });
+    }
+
+    return {'status': '200', 'result': mapped};
+  }
+
+  /// Fetches a short-lived download URL for a document attachment (`documents/attachment`).
+  Future<({String name, String fileType, String url, int? expiresInSeconds})>
+  getAttachmentUrl({
+    required String documentType,
+    required String documentId,
+    required String attachmentId,
+  }) async {
+    final scope = await ScopeRepository.ids(_api);
+    final json = await _api.post(ApiUrl.documentsAttachment, {
+      'companyId': scope.companyId,
+      'fiscalYearId': scope.fiscalYearId,
+      'documentType': _docTypeFor(documentType),
+      'documentId': documentId,
+      'attachmentId': attachmentId,
+    }, auth: true);
+    return (
+      name: json['name']?.toString() ?? '',
+      fileType: json['fileType']?.toString() ?? '',
+      url: json['url']?.toString() ?? '',
+      expiresInSeconds: int.tryParse(
+        json['expiresInSeconds']?.toString() ?? '',
+      ),
+    );
   }
 
   static const Map<String, List<Map<String, dynamic>>> _details = {

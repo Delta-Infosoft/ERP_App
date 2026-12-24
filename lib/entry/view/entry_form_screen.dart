@@ -1,21 +1,24 @@
 // entry_form_screen.dart
-// "New Purchase Order" etc. (as the prototype): rights note, document no. + date, header fields,
-// items, totals, remarks, Save draft / Submit for approval.
+// Dynamic entry form driven by `entry/form`, `records/find`, and `entry/save`.
 
-import 'package:erp_app/CONSTANT/app_color.dart';
+import 'dart:async';
+
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/common/utils/amount_format.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
 import 'package:erp_app/common/widget/app_text_field.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
 import 'package:erp_app/common/widget/form_widgets.dart';
 import 'package:erp_app/entry/model/entry_form_field_model.dart';
+import 'package:erp_app/entry/repository/entry_repository.dart';
 import 'package:erp_app/entry/view/widget/entry_line_card.dart';
 import 'package:erp_app/entry/viewmodel/entry_form_viewmodel.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:intl/intl.dart';
 
 class EntryFormScreen extends StatelessWidget {
   const EntryFormScreen({super.key});
@@ -23,38 +26,230 @@ class EntryFormScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final args = (Get.arguments as Map?) ?? const {};
-    final code = args['code']?.toString() ?? 'PO';
+    final code = args['code']?.toString() ?? 'IND';
+    final docType = args['documentType']?.toString() ?? 'Indent';
+    final initialTitle = args['label']?.toString() ?? '';
+    final repo = args['repository'] is EntryRepository
+        ? args['repository'] as EntryRepository
+        : null;
+    final tag = docType;
     final vm = Get.put(
-      EntryFormViewModel(code: code, canEditRate: args['canEditRate'] == true),
-      tag: code,
+      EntryFormViewModel(
+        code: code,
+        documentType: docType,
+        initialTitle: initialTitle,
+        repository: repo,
+      ),
+      tag: tag,
     );
     final b = AppBrand.of(context);
 
-    Future<void> pickField(EntryFormFieldModel f) async {
+    Future<void> pickChoice(EntryFormFieldModel f, {int? lineIndex}) async {
+      final currentVal = lineIndex == null
+          ? vm.values[f.key]?.toString()
+          : vm.lines[lineIndex].values[f.key]?.toString();
+      final selectedLabel = f.options
+          .firstWhereOrNull((o) => o.value == currentVal)
+          ?.label;
       final i = await showOptionPicker(
         context,
         title: f.label,
-        options: [for (final o in f.options) PickerOption(o)],
-        selected: vm.values[f.key],
+        options: [for (final o in f.options) PickerOption(o.label)],
+        selected: selectedLabel,
       );
-      if (i != null) vm.setValue(f.key, f.options[i]);
+      if (i == null) return;
+      if (lineIndex == null) {
+        vm.setValue(f.key, f.options[i].value);
+      } else {
+        vm.setLineValue(lineIndex, f.key, f.options[i].value);
+      }
     }
 
-    Future<void> pickItem() async {
-      final i = await showOptionPicker(
-        context,
-        title: 'Add item',
-        options: [
-          for (final it in vm.items)
-            PickerOption(
-              it.name,
-              sub: vm.showRate
-                  ? '${AmountFormat.inr(it.rate)} / ${it.unit}'
-                  : it.unit,
-            ),
-        ],
+    Future<void> pickDate(EntryFormFieldModel f, {int? lineIndex}) async {
+      final currentStr = lineIndex == null
+          ? vm.values[f.key]?.toString() ?? ''
+          : vm.lines[lineIndex].values[f.key]?.toString() ?? '';
+      final initial = DateTime.tryParse(currentStr) ?? DateTime.now();
+      final first =
+          DateTime.tryParse(f.min?.toString() ?? '') ?? DateTime(2000);
+      final last =
+          DateTime.tryParse(f.max?.toString() ?? '') ??
+          DateTime(DateTime.now().year + 5);
+      final safeInitial = initial.isBefore(first)
+          ? first
+          : (initial.isAfter(last) ? last : initial);
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: safeInitial,
+        firstDate: first,
+        lastDate: last,
       );
-      if (i != null) vm.addItem(vm.items[i]);
+      if (picked == null) return;
+      final ymd =
+          '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+      if (lineIndex == null) {
+        vm.setValue(f.key, ymd);
+      } else {
+        vm.setLineValue(lineIndex, f.key, ymd);
+      }
+    }
+
+    Future<void> pickRecord(
+      EntryFormFieldModel f, {
+      int? lineIndex,
+      bool addAsNewLine = false,
+    }) async {
+      if (f.many && lineIndex == null) {
+        final picked = await _showMultiRecordPickerSheet(
+          context,
+          title: f.label,
+          kind: f.recordKind.isEmpty ? 'party' : f.recordKind,
+          initialSelected: vm.multiRecords[f.key] ?? const [],
+          searchFn: (q) => vm.findRecords(
+            kind: f.recordKind.isEmpty ? 'party' : f.recordKind,
+            search: q,
+          ),
+        );
+        if (picked != null) vm.setMultiRecords(f.key, picked);
+        return;
+      }
+
+      final picked = await _showRecordPickerSheet(
+        context,
+        title: addAsNewLine ? 'Add ${f.label}' : f.label,
+        kind: f.recordKind.isEmpty ? 'item' : f.recordKind,
+        searchFn: (q) => vm.findRecords(
+          kind: f.recordKind.isEmpty ? 'item' : f.recordKind,
+          search: q,
+        ),
+      );
+      if (picked == null) return;
+      if (addAsNewLine) {
+        vm.addLineWithRecord(picked);
+      } else if (lineIndex == null) {
+        vm.setRecord(f.key, picked);
+      } else {
+        vm.setLineRecord(lineIndex, f.key, picked);
+      }
+    }
+
+    Future<void> handlePickField(
+      EntryFormFieldModel f, {
+      int? lineIndex,
+    }) async {
+      switch (f.type) {
+        case EntryFieldType.choice:
+          await pickChoice(f, lineIndex: lineIndex);
+        case EntryFieldType.date:
+          await pickDate(f, lineIndex: lineIndex);
+        case EntryFieldType.record:
+          await pickRecord(f, lineIndex: lineIndex);
+        default:
+          break;
+      }
+    }
+
+    Future<void> addLine() async {
+      final primary = vm.primaryLineRecordField;
+      if (primary != null) {
+        await pickRecord(primary, addAsNewLine: true);
+      } else {
+        vm.addEmptyLine();
+      }
+    }
+
+    String displayDate(String ymd) {
+      final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(ymd);
+      if (m == null) return ymd;
+      return AmountFormat.date('${m.group(3)}-${m.group(2)}-${m.group(1)}');
+    }
+
+    Widget buildHeaderField(EntryFormFieldModel f) {
+      switch (f.type) {
+        case EntryFieldType.choice:
+          final val = vm.values[f.key]?.toString() ?? '';
+          final label =
+              f.options.firstWhereOrNull((o) => o.value == val)?.label ?? val;
+          return PickerField(
+            value: label,
+            placeholder: 'Select ${f.label.toLowerCase()}',
+            onTap: () => pickChoice(f),
+          );
+        case EntryFieldType.record:
+          return PickerField(
+            value: vm.recordLabels[f.key],
+            placeholder: 'Select ${f.label.toLowerCase()}',
+            onTap: () => pickRecord(f),
+          );
+        case EntryFieldType.date:
+          final raw = vm.values[f.key]?.toString() ?? '';
+          return PickerField(
+            value: raw.isEmpty ? '' : displayDate(raw),
+            placeholder: 'Select ${f.label.toLowerCase()}',
+            onTap: () => pickDate(f),
+          );
+        case EntryFieldType.yesno:
+          final checked = vm.values[f.key] == true;
+          return AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(f.label, style: b.font(size: 14)),
+              subtitle: f.help.isNotEmpty
+                  ? Text(f.help, style: b.font(size: 12, color: b.textMuted))
+                  : null,
+              value: checked,
+              activeThumbColor: b.brand,
+              onChanged: (v) => vm.setValue(f.key, v),
+            ),
+          );
+        case EntryFieldType.multiline:
+          return AppTextArea(
+            controller: vm.textControllers[f.key]!,
+            hint: f.help.isNotEmpty ? f.help : 'Enter ${f.label.toLowerCase()}',
+            onChanged: (v) => vm.setValue(f.key, v),
+          );
+        case EntryFieldType.number:
+        case EntryFieldType.qty:
+        case EntryFieldType.money:
+          return TextField(
+            controller: vm.textControllers[f.key]!,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+            ],
+            onChanged: (v) => vm.setValue(f.key, v),
+            style: b.font(size: 15),
+            decoration: InputDecoration(
+              hintText: f.help.isNotEmpty
+                  ? f.help
+                  : 'Enter ${f.label.toLowerCase()}',
+              hintStyle: b.font(size: 14, color: b.hintText),
+              suffixText: f.suffix.isNotEmpty ? f.suffix : null,
+              filled: true,
+              fillColor: b.surface,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: b.inputBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: b.brand, width: 2),
+              ),
+            ),
+          );
+        case EntryFieldType.text:
+          return AppTextField(
+            controller: vm.textControllers[f.key]!,
+            hint: f.help.isNotEmpty ? f.help : 'Enter ${f.label.toLowerCase()}',
+            borderColor: b.inputBorder,
+            onChanged: (v) => vm.setValue(f.key, v),
+          );
+      }
     }
 
     return GestureDetector(
@@ -64,9 +259,11 @@ class EntryFormScreen extends StatelessWidget {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DetailHeader(
-              title: 'New ${vm.doc.name}',
-              subtitle: PrefConfig.companyName,
+            Obx(
+              () => DetailHeader(
+                title: vm.title,
+                subtitle: PrefConfig.companyName,
+              ),
             ),
             Expanded(
               child: Obx(() {
@@ -75,167 +272,436 @@ class EntryFormScreen extends StatelessWidget {
                     child: CircularProgressIndicator(color: b.brand),
                   );
                 }
+                if (vm.errorMessage.value.isNotEmpty && vm.spec.value == null) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: AppCard(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              vm.errorMessage.value,
+                              textAlign: TextAlign.center,
+                              style: b.font(size: 14, weight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 12),
+                            ActionButton(
+                              label: 'Retry',
+                              kind: ActionKind.soft,
+                              onTap: vm.load,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }
                 return TabBody(
                   children: [
                     // Rights checked
                     AppCard(
-                      color: const Color(0xFFF2FAF4),
-                      borderColor: const Color(0xFFCFE9D7),
+                      color: b.badgeOkBg,
+                      borderColor: b.badgeOkBorder,
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const AppIcon(
+                          AppIcon(
                             AppIcons.shieldCheck,
                             size: 18,
-                            color: AppColors.badgeOkText,
+                            color: b.badgeOkText,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text.rich(
+                            child: Text.rich(
+                              TextSpan(
+                                style: b.font(size: 13, color: b.badgeOkText),
+                                children: [
                                   TextSpan(
+                                    text: 'Rights checked. ',
                                     style: b.font(
                                       size: 13,
-                                      color: AppColors.badgeOkText,
+                                      weight: FontWeight.w700,
+                                      color: b.badgeOkText,
                                     ),
-                                    children: [
-                                      TextSpan(
-                                        text: 'Rights checked. ',
-                                        style: b.font(
-                                          size: 13,
-                                          weight: FontWeight.w700,
-                                          color: AppColors.badgeOkText,
-                                        ),
-                                      ),
-                                      TextSpan(
-                                        text:
-                                            '${PrefConfig.userRole} can create ${vm.doc.name}.',
-                                      ),
-                                    ],
                                   ),
-                                ),
-                                if (vm.rateLocked) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Rate is locked for your role. It comes from the price list / rate contract.',
-                                    style: b.font(
-                                      size: 12,
-                                      color: const Color(0xFF3F5A47),
-                                    ),
+                                  TextSpan(
+                                    text:
+                                        '${PrefConfig.userRole} can create ${vm.doc.name}.',
                                   ),
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    TwoColumnGrid(
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const FieldLabel('Document no.'),
-                            ReadOnlyBox(vm.documentNo, scrollable: true),
-                          ],
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const FieldLabel('Date'),
-                            ReadOnlyBox(
-                              DateFormat('dd MMM yyyy').format(DateTime.now()),
-                              scrollable: true,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    // Header fields
+                    // Server notes (yellow box on top)
+                    if (vm.notes.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      NoteCard(
+                        icon: AppIcons.info,
+                        text: TextSpan(text: vm.notes.join('\n')),
+                      ),
+                    ],
+                    // Dynamic header fields
                     for (final f in vm.fields) ...[
                       const SizedBox(height: 14),
-                      FieldLabel(f.label, required: f.required),
-                      if (f.type == EntryFieldType.pick)
-                        PickerField(
-                          value: vm.values[f.key],
-                          placeholder: 'Select ${f.label.toLowerCase()}',
-                          onTap: () => pickField(f),
-                        )
-                      else
-                        AppTextField(
-                          controller: vm.textControllers[f.key]!,
-                          hint: f.placeholder,
-                          borderColor: AppColors.inputBorder,
-                          onChanged: (v) => vm.setValue(f.key, v),
+                      if (f.type != EntryFieldType.yesno)
+                        FieldLabel(f.label, required: f.required),
+                      buildHeaderField(f),
+                      if (f.help.isNotEmpty &&
+                          f.type != EntryFieldType.yesno &&
+                          (f.type == EntryFieldType.choice ||
+                              f.type == EntryFieldType.record ||
+                              f.type == EntryFieldType.date)) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          f.help,
+                          style: b.font(size: 11, color: b.textMuted),
                         ),
+                      ],
                     ],
-                    // Items
-                    SectionHeader(
-                      title: 'Items (${vm.lines.length})',
-                      action: '+ Add item',
-                      onAction: pickItem,
-                    ),
-                    if (vm.lines.isEmpty)
-                      DashedAddButton(label: 'Add first item', onTap: pickItem),
-                    for (var i = 0; i < vm.lines.length; i++) ...[
-                      EntryLineCard(
-                        key: ValueKey(
-                          '${vm.lines[i].name}-$i-${vm.lines.length}',
+                    // Dynamic line items
+                    if (vm.linesSpec != null) ...[
+                      SectionHeader(
+                        title: '${vm.linesSpec!.label} (${vm.lines.length})',
+                        action: '+ Add',
+                        onAction: addLine,
+                      ),
+                      if (vm.lines.isEmpty)
+                        DashedAddButton(
+                          label:
+                              'Add first ${vm.linesSpec!.label.toLowerCase()}',
+                          onTap: addLine,
                         ),
-                        line: vm.lines[i],
-                        showRate: vm.showRate,
-                        rateLocked: vm.rateLocked,
-                        onRemove: () => vm.removeLine(i),
-                        onDec: () => vm.changeQty(i, -1),
-                        onInc: () => vm.changeQty(i, 1),
-                        onRate: (v) => vm.setRate(i, v),
-                      ),
-                      const SizedBox(height: 10),
+                      for (var i = 0; i < vm.lines.length; i++) ...[
+                        EntryLineCard(
+                          key: ValueKey('line-$i-${vm.lines.length}'),
+                          index: i,
+                          row: vm.lines[i],
+                          fields: vm.linesSpec!.fields,
+                          primaryRecordField: vm.primaryLineRecordField,
+                          onRemove: () => vm.removeLine(i),
+                          onStepQty: (k, d) => vm.changeLineQty(i, k, d),
+                          onChanged: (k, v) => vm.setLineValue(i, k, v),
+                          onPickField: (f) => handlePickField(f, lineIndex: i),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                     ],
-                    if (vm.showRate && vm.lines.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      TotalsCard(
-                        subTotal: AmountFormat.inr(vm.subTotal),
-                        gst: AmountFormat.inr(vm.gst),
-                        grandTotal: AmountFormat.inr(vm.grandTotal),
-                      ),
-                    ],
-                    const SizedBox(height: 14),
-                    const FieldLabel('Remarks'),
-                    AppTextArea(
-                      controller: vm.remarks,
-                      hint: 'Add a note for the approver (optional)',
-                    ),
                   ],
                 );
               }),
             ),
-            Obx(
-              () => BottomActionBar(
+            Obx(() {
+              if (vm.isLoading.value || vm.spec.value == null) {
+                return const SizedBox.shrink();
+              }
+              return BottomActionBar(
                 children: [
-                  Expanded(
-                    child: ActionButton(
-                      label: 'Save draft',
-                      kind: ActionKind.soft,
-                      large: true,
-                      onTap: vm.saveDraft,
+                  for (final act in vm.actions)
+                    Expanded(
+                      child: ActionButton(
+                        label: act.label,
+                        kind: act.submit ? ActionKind.ok : ActionKind.soft,
+                        large: true,
+                        onTap: vm.isSaving.value
+                            ? null
+                            : () => vm.submitAction(act),
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: ActionButton(
-                      label: vm.submitLabel,
-                      kind: ActionKind.ok,
-                      large: true,
-                      onTap: vm.isSaving.value ? null : vm.submit,
-                    ),
-                  ),
                 ],
-              ),
-            ),
+              );
+            }),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<EntryRecordModel?> _showRecordPickerSheet(
+  BuildContext context, {
+  required String title,
+  required String kind,
+  required Future<({List<EntryRecordModel> records, String message})> Function(
+    String query,
+  )
+  searchFn,
+}) {
+  return showModalBottomSheet<EntryRecordModel>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppBrand.of(context).surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheet) =>
+        _RecordPickerSheet(title: title, kind: kind, searchFn: searchFn),
+  );
+}
+
+Future<List<EntryRecordModel>?> _showMultiRecordPickerSheet(
+  BuildContext context, {
+  required String title,
+  required String kind,
+  required List<EntryRecordModel> initialSelected,
+  required Future<({List<EntryRecordModel> records, String message})> Function(
+    String query,
+  )
+  searchFn,
+}) {
+  return showModalBottomSheet<List<EntryRecordModel>>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppBrand.of(context).surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheet) => _RecordPickerSheet(
+      title: title,
+      kind: kind,
+      multi: true,
+      initialSelected: initialSelected,
+      searchFn: searchFn,
+    ),
+  );
+}
+
+class _RecordPickerSheet extends StatefulWidget {
+  final String title;
+  final String kind;
+  final bool multi;
+  final List<EntryRecordModel> initialSelected;
+  final Future<({List<EntryRecordModel> records, String message})> Function(
+    String query,
+  )
+  searchFn;
+
+  const _RecordPickerSheet({
+    required this.title,
+    required this.kind,
+    this.multi = false,
+    this.initialSelected = const [],
+    required this.searchFn,
+  });
+
+  @override
+  State<_RecordPickerSheet> createState() => _RecordPickerSheetState();
+}
+
+class _RecordPickerSheetState extends State<_RecordPickerSheet> {
+  final TextEditingController _ctrl = TextEditingController();
+  Timer? _debounce;
+  bool _loading = false;
+  String _message = '';
+  List<EntryRecordModel> _records = const [];
+  final Map<String, EntryRecordModel> _picked = {};
+
+  @override
+  void initState() {
+    super.initState();
+    for (final r in widget.initialSelected) {
+      _picked[r.id] = r;
+    }
+    if (widget.kind == 'store') {
+      _runSearch('');
+    } else {
+      _message = 'Type at least 2 letters to search';
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runSearch(String query) async {
+    setState(() {
+      _loading = true;
+      _message = '';
+    });
+    try {
+      final res = await widget.searchFn(query);
+      if (!mounted) return;
+      setState(() {
+        _records = res.records;
+        _message = res.message.isNotEmpty
+            ? res.message
+            : (res.records.isEmpty ? 'No matching records found' : '');
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _message = e is ApiException ? e.message : 'Could not search records.';
+      });
+      AppToast.show(_message, kind: ToastKind.bad);
+    }
+  }
+
+  void _onChanged(String val) {
+    _debounce?.cancel();
+    final q = val.trim();
+    if (widget.kind != 'store' && q.length < 2) {
+      setState(() {
+        _records = const [];
+        _message = 'Type at least 2 letters to search';
+      });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 300), () => _runSearch(q));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = AppBrand.of(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.72,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: b.border,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.title,
+                            style: b.font(size: 16, weight: FontWeight.w700),
+                          ),
+                        ),
+                        if (widget.multi)
+                          ActionButton(
+                            label: 'Done (${_picked.length})',
+                            kind: ActionKind.ok,
+                            onTap: () =>
+                                Navigator.of(context)
+                                    .pop(_picked.values.toList()),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    AppTextField(
+                      controller: _ctrl,
+                      hint: widget.kind == 'store'
+                          ? 'Filter ${widget.title.toLowerCase()}...'
+                          : 'Search ${widget.title.toLowerCase()} (min 2 letters)...',
+                      onChanged: _onChanged,
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: _loading
+                    ? Center(child: CircularProgressIndicator(color: b.brand))
+                    : _records.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            _message,
+                            textAlign: TextAlign.center,
+                            style: b.font(size: 13, color: b.textMuted),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                        itemCount: _records.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (_, i) {
+                          final r = _records[i];
+                          final isSelected = _picked.containsKey(r.id);
+                          final sub = [
+                            if (r.code.isNotEmpty) r.code,
+                            if (r.unit.isNotEmpty) r.unit,
+                            if (r.detail.isNotEmpty) r.detail,
+                          ].join(' · ');
+                          return AppCard(
+                            borderColor: isSelected ? b.brand : null,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            onTap: () {
+                              if (!widget.multi) {
+                                Navigator.of(context).pop(r);
+                              } else {
+                                setState(() {
+                                  if (isSelected) {
+                                    _picked.remove(r.id);
+                                  } else {
+                                    _picked[r.id] = r;
+                                  }
+                                });
+                              }
+                            },
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        r.name,
+                                        style: b.font(
+                                          size: 14,
+                                          weight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      if (sub.isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          sub,
+                                          style: b.font(
+                                            size: 12,
+                                            color: b.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                if (isSelected)
+                                  AppIcon(
+                                    AppIcons.check,
+                                    size: 18,
+                                    color: b.brand,
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );

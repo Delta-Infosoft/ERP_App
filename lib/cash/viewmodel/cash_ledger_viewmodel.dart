@@ -1,8 +1,10 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
-// cash_ledger_viewmodel.dart — Denim's CashLedgerController (static data via the repository).
+// cash_ledger_viewmodel.dart — Denim's CashLedgerController (live data via the repository).
 
 import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -109,7 +111,17 @@ class CashLedgerViewModel extends GetxController {
       transactions.value = data;
       _updateClosingBalance();
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Error fetching transactions: $e');
+      if (e is! ApiException) {
+        AppErrorReporter.report(
+          e,
+          s,
+          reason: 'Error fetching transactions: $e',
+        );
+      }
+      AppToast.show(
+        e is ApiException ? e.message : 'Could not load the statement.',
+        kind: ToastKind.bad,
+      );
       transactions.clear();
     } finally {
       isLoading.value = false;

@@ -34,20 +34,75 @@ class ReportsScreen extends StatelessWidget {
         Expanded(
           child: Obx(() {
             final a = vm.analytics.value;
-            if (vm.isLoading.value || a == null) {
+            if (vm.isLoading.value && a == null && vm.groups.isEmpty) {
               return Center(child: CircularProgressIndicator(color: b.brand));
+            }
+            if (vm.errorMessage.value.isNotEmpty &&
+                a == null &&
+                vm.groups.isEmpty) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: AppCard(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          vm.errorMessage.value,
+                          textAlign: TextAlign.center,
+                          style: b.font(size: 14, weight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 12),
+                        ActionButton(
+                          label: 'Retry',
+                          kind: ActionKind.soft,
+                          onTap: vm.load,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
             }
             return TabBody(
               onRefresh: vm.load,
               children: vm.tab.value == 0
                   ? [
-                      AnalyticsView(
-                        data: a,
-                        periodText: vm.periodText,
-                        onPickPeriod: vm.pickPeriod,
-                      ),
+                      if (a != null)
+                        AnalyticsView(
+                          data: a,
+                          periodText: vm.periodText,
+                          onPickPeriod: () => vm.pickPeriod(context),
+                        ),
                     ]
-                  : [ReportListView(groups: vm.groups, onOpen: vm.openReport)],
+                  : [
+                      if (vm.groups.isEmpty)
+                        AppCard(
+                          padding: const EdgeInsets.all(28),
+                          child: Column(
+                            children: [
+                              Text(
+                                'No reports available',
+                                style: b.font(
+                                  size: 14,
+                                  weight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'No reports are configured for your role.',
+                                textAlign: TextAlign.center,
+                                style: b.font(size: 13, color: b.textMuted),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        ReportListView(
+                          groups: vm.groups,
+                          onOpen: vm.openReport,
+                        ),
+                    ],
             );
           }),
         ),

@@ -1,19 +1,25 @@
 // entry_viewmodel.dart
 
-import 'package:erp_app/common/utils/error_reporter.dart';
-import 'package:erp_app/CONSTANT/prefConfig.dart';
-import 'package:erp_app/common/model/doc_type_model.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/CONSTANT/app_routes.dart';
+import 'package:erp_app/CONSTANT/prefConfig.dart';
+import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/entry/model/entry_form_model.dart';
 import 'package:erp_app/entry/repository/entry_repository.dart';
 import 'package:get/get.dart';
 
 class EntryViewModel extends GetxController {
-  final EntryRepository _repository = EntryRepository();
+  EntryViewModel({EntryRepository? repository})
+    : _repository = repository ?? EntryRepository();
+
+  final EntryRepository _repository;
 
   final RxBool isLoading = true.obs;
   final RxList<EntryFormModel> forms = <EntryFormModel>[].obs;
   final String companyName = PrefConfig.companyName;
+
+  EntryRepository get repository => _repository;
 
   @override
   void onInit() {
@@ -25,34 +31,70 @@ class EntryViewModel extends GetxController {
     try {
       forms.assignAll(await _repository.getForms());
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Entry forms load failed: $e');
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: 'Entry forms load failed: $e');
+      }
+      AppToast.show(
+        e is ApiException ? e.message : 'Could not load entry forms.',
+        kind: ToastKind.bad,
+      );
     } finally {
       isLoading.value = false;
     }
   }
 
-  /// "Create" / "Create · rate locked" / "No create right"
+  /// "Create" / "Year closed" / "No create right"
   String rightLabel(EntryFormModel f) {
-    if (!f.canCreate) return 'No create right';
-    final noRate = !DocTypeModel.of(f.code).hasRate;
-    return f.canEditRate || noRate ? 'Create' : 'Create · rate locked';
+    if (f.yearClosed) return 'Year closed';
+    return f.canCreate ? 'Create' : 'No create right';
   }
 
-  /// Opens the entry form, or "Access restricted" when the role has no Create right (as the prototype).
+  /// Opens the entry form, or "Access restricted" when the role has no Create right.
   void open(EntryFormModel f) {
     if (!f.canCreate) {
-      Get.toNamed(AppRoutes.entryDenied, arguments: {'code': f.code});
+      Get.toNamed(
+        AppRoutes.entryDenied,
+        arguments: {
+          'code': f.code,
+          'documentType': f.documentType,
+          'label': f.label,
+        },
+      );
       return;
     }
     Get.toNamed(
       AppRoutes.entryForm,
-      arguments: {'code': f.code, 'canEditRate': f.canEditRate},
+      arguments: {
+        'code': f.code,
+        'documentType': f.documentType,
+        'label': f.label,
+        'repository': _repository,
+      },
     );
   }
 
-  /// Same, by document code (Home's New entry tiles).
+  /// Same, by document code or documentType (Home's New entry tiles / Done screen).
   void openCode(String code) {
-    final f = forms.firstWhereOrNull((x) => x.code == code);
-    if (f != null) open(f);
+    final f = forms.firstWhereOrNull(
+      (x) => x.code == code || x.documentType == code,
+    );
+    if (f != null) {
+      open(f);
+      return;
+    }
+    Get.toNamed(
+      AppRoutes.entryForm,
+      arguments: {
+        'code': EntryFormModel.codeForDocumentType(code),
+        'documentType': switch (code) {
+          'IND' => 'Indent',
+          'PO' => 'PurchaseOrder',
+          'SO' => 'SalesOrder',
+          'RC' => 'RateContract',
+          _ => code,
+        },
+        'repository': _repository,
+      },
+    );
   }
 }

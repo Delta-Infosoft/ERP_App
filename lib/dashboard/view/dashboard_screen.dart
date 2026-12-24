@@ -2,6 +2,8 @@
 // Home tab, as the prototype: signed-in banner, Receivables / Payables, Overview, Approvals,
 // New entry, Analytics & reports, Quick access.
 
+import 'package:erp_app/common/upgrade/server_update.dart';
+import 'package:erp_app/common/widget/company_logo.dart';
 import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/approvals/model/approval_hub_model.dart';
@@ -31,7 +33,7 @@ class DashboardScreen extends StatelessWidget {
     final b = AppBrand.of(context);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: b.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -40,11 +42,59 @@ class DashboardScreen extends StatelessWidget {
             child: Obx(() {
               final data = vm.data.value;
               if (data == null) {
+                final err = vm.error.value;
+                if (err != null) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            err,
+                            textAlign: TextAlign.center,
+                            style: b.font(
+                              size: 14,
+                              weight: FontWeight.w500,
+                              color: b.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton(
+                            onPressed: vm.load,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: b.brand,
+                              foregroundColor: b.onBrand,
+                            ),
+                            child: Text(
+                              'Retry',
+                              style: b.font(
+                                size: 14,
+                                weight: FontWeight.w600,
+                                color: b.onBrand,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
                 return Center(child: CircularProgressIndicator(color: b.brand));
               }
               return TabBody(
                 onRefresh: vm.load,
                 children: [
+                  Obx(
+                    () => ServerUpdate.available.value
+                        ? Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: UpdateBanner(
+                              onClose: ServerUpdate.closeBanner,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                   SignedInBanner(role: vm.role, onTap: vm.openRights),
                   const SizedBox(height: 12),
 
@@ -59,7 +109,7 @@ class DashboardScreen extends StatelessWidget {
                               : AppColors.kpiOrange,
                           tileBorder: i == 0
                               ? const Color(0xFFBCE3DC)
-                              : AppColors.badgeWaitBorder,
+                              : b.badgeWaitBorder,
                           onTap: () => vm.openModule(data.hero[i].key),
                         ),
                     ],

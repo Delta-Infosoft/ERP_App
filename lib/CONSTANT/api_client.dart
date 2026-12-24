@@ -14,7 +14,11 @@ class ApiException implements Exception {
 
   /// HTTP status of a refusal; null when the server was not reached.
   final int? status;
-  const ApiException(this.message, {this.status});
+
+  /// True when the call may have reached the server but its answer was lost
+  /// (time-out, dropped link). A save that ends so may or may not have been made.
+  final bool lost;
+  const ApiException(this.message, {this.status, this.lost = false});
 
   @override
   String toString() => message;
@@ -31,6 +35,9 @@ class ApiClient {
   /// Told when the server refuses the signed-in token (401).
   static void Function(String message)? onSessionEnded;
 
+  /// Told when the server answers 403: rights may have changed, so ask bootstrap again.
+  static void Function()? onForbidden;
+
   /// Calls still waiting for their answer.
   static final Map<String, Future<Map<String, dynamic>>> _running = {};
 
@@ -44,13 +51,14 @@ class ApiClient {
     String url,
     Map<String, dynamic> body, {
     bool auth = false,
+    Duration timeout = const Duration(seconds: 30),
   }) {
     final token = auth ? PrefConfig.token : '';
     final key = '$token $url ${jsonEncode(body)}';
     final running = _running[key];
     if (running != null) return running;
     late final Future<Map<String, dynamic>> call;
-    call = _send(url, body, token).whenComplete(() {
+    call = _send(url, body, token, timeout: timeout).whenComplete(() {
       if (identical(_running[key], call)) _running.remove(key);
     });
     return _running[key] = call;
@@ -62,9 +70,11 @@ class ApiClient {
   Future<Map<String, dynamic>> _send(
     String url,
     Map<String, dynamic> body,
-    String token,
-  ) async {
+    String token, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     final int status;
+    int? wait;
     final Map<String, dynamic> json;
     _log('➡️ POST $url\n   ${_safe(body)}');
     try {
@@ -77,8 +87,9 @@ class ApiClient {
             },
             body: jsonEncode(body),
           )
-          .timeout(const Duration(seconds: 30));
+          .timeout(timeout);
       status = res.statusCode;
+      wait = int.tryParse(res.headers['retry-after'] ?? '');
       _log('⬅️ $status $url\n   ${_safeText(res.bodyBytes)}');
       json = res.bodyBytes.length > _backgroundFrom
           ? await compute(_decode, res.bodyBytes)
@@ -86,13 +97,30 @@ class ApiClient {
     } catch (e, s) {
       // No network, timed out, or the answer is not JSON.
       AppErrorReporter.report(e, s, reason: 'API call failed');
-      throw const ApiException(unreachable);
+      final text = e.toString();
+      // The call never left the phone: nothing can have been saved.
+      final notSent =
+          text.contains('Failed host lookup') ||
+          text.contains('Connection refused') ||
+          text.contains('Network is unreachable');
+      throw ApiException(unreachable, lost: !notSent);
     }
-    if (status != 200) {
-      final message = json['error']?.toString() ?? unreachable;
+    if (status < 200 || status >= 300) {
+      var message = json['error']?.toString() ?? unreachable;
+      // Too many attempts: say how long to wait (Retry-After).
+      if (status == 429 && wait != null && wait > 0) {
+        message = '$message Try again in $wait seconds.';
+      }
       // Only for the token still in use: an old call must not end a new session.
-      if (status == 401 && token.isNotEmpty && token == PrefConfig.token) {
+      // BAD_CREDENTIALS is a wrong password typed by the user, not a dead session.
+      if (status == 401 &&
+          json['code'] != 'BAD_CREDENTIALS' &&
+          token.isNotEmpty &&
+          token == PrefConfig.token) {
         onSessionEnded?.call(message);
+      }
+      if (status == 403 && token.isNotEmpty && token == PrefConfig.token) {
+        onForbidden?.call();
       }
       throw ApiException(message, status: status);
     }
@@ -140,6 +168,14 @@ class ApiClient {
   }
 
   static void _log(String text) {
-    if (kDebugMode) debugPrint(text);
+    if (!kDebugMode) return;
+    // The phone log cuts a long line, so a long answer is printed in pieces.
+    const piece = 3000;
+    for (var i = 0; i < text.length; i += piece) {
+      debugPrint(
+        text.substring(i, i + piece > text.length ? text.length : i + piece),
+        wrapWidth: null,
+      );
+    }
   }
 }

@@ -1,6 +1,7 @@
 // dashboard_model.dart
 
 import 'package:erp_app/reports/model/analytics_model.dart';
+import 'package:erp_app/scope/model/scope_model.dart';
 
 /// An amount for a module (Receivables, Sales, Bank, …). [key] picks its title, icon and colours.
 class ModuleAmountModel {
@@ -9,13 +10,6 @@ class ModuleAmountModel {
   final String delta; // "+12.5% vs last period" (hero cards only)
 
   ModuleAmountModel({required this.key, required this.amount, this.delta = ''});
-
-  factory ModuleAmountModel.fromJson(Map<String, dynamic> json) =>
-      ModuleAmountModel(
-        key: json['key']?.toString() ?? '',
-        amount: double.tryParse(json['amount']?.toString() ?? '') ?? 0,
-        delta: json['delta']?.toString() ?? '',
-      );
 }
 
 /// Approval card on Home: pending count of a document type.
@@ -29,13 +23,6 @@ class HomeApprovalModel {
     required this.pending,
     required this.canApprove,
   });
-
-  factory HomeApprovalModel.fromJson(Map<String, dynamic> json) =>
-      HomeApprovalModel(
-        code: json['code']?.toString() ?? '',
-        pending: int.tryParse(json['pending']?.toString() ?? '') ?? 0,
-        canApprove: json['canApprove'] == true,
-      );
 }
 
 /// "New entry" tile on Home.
@@ -44,11 +31,6 @@ class HomeEntryModel {
   final bool canCreate;
 
   HomeEntryModel({required this.code, required this.canCreate});
-
-  factory HomeEntryModel.fromJson(Map<String, dynamic> json) => HomeEntryModel(
-    code: json['code']?.toString() ?? '',
-    canCreate: json['canCreate'] == true,
-  );
 }
 
 class DashboardModel {
@@ -72,24 +54,137 @@ class DashboardModel {
     required this.reportsText,
   });
 
-  factory DashboardModel.fromJson(Map<String, dynamic> json) {
-    List<Map<String, dynamic>> list(String k) => (json[k] as List? ?? const [])
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
-    return DashboardModel(
-      hero: list('hero').map(ModuleAmountModel.fromJson).toList(),
-      overview: list('overview').map(ModuleAmountModel.fromJson).toList(),
-      pendingApprovals:
-          int.tryParse(json['pendingApprovals']?.toString() ?? '') ?? 0,
-      pendingAmount:
-          double.tryParse(json['pendingAmount']?.toString() ?? '') ?? 0,
-      approvals: list('approvals').map(HomeApprovalModel.fromJson).toList(),
-      entries: list('entries').map(HomeEntryModel.fromJson).toList(),
-      analyticsKpis: list('analyticsKpis')
-          .map(AnalyticsKpiModel.fromJson)
+  factory DashboardModel.empty() => DashboardModel(
+    hero: const [],
+    overview: const [],
+    pendingApprovals: 0,
+    pendingAmount: 0,
+    approvals: const [],
+    entries: const [],
+    analyticsKpis: const [],
+    reportsText: '',
+  );
+}
+
+// ── Server answers ──
+
+/// A figure tile this user may see on Home (from "bootstrap").
+class HomeTileModel {
+  final String key;
+  final String label;
+
+  /// balances · overview · documents
+  final String group;
+  final bool usesPeriod;
+
+  HomeTileModel({
+    required this.key,
+    required this.label,
+    required this.group,
+    required this.usesPeriod,
+  });
+
+  factory HomeTileModel.fromJson(Map<String, dynamic> json) => HomeTileModel(
+    key: json['key']?.toString() ?? '',
+    label: json['label']?.toString() ?? '',
+    group: json['group']?.toString() ?? '',
+    usesPeriod: json['usesPeriod'] == true,
+  );
+}
+
+List<Map<String, dynamic>> _maps(Object? value) => [
+  for (final e in value as List? ?? const [])
+    if (e is Map) Map<String, dynamic>.from(e),
+];
+
+Map<String, dynamic> _map(Object? value) =>
+    value is Map ? Map<String, dynamic>.from(value) : const {};
+
+/// The parts of "start/bootstrap" that Home uses.
+class BootstrapModel {
+  final String companyId;
+  final String fiscalYearId;
+  final String companyName;
+  final String yearName;
+  final String role;
+  final List<HomeTileModel> tiles;
+
+  /// The companies and financial years the user may switch to.
+  final List<ScopeCompany> companies;
+  final List<ScopeYear> years;
+
+  /// Documents in the Entry hub: type, name and whether allowed.
+  final List<({String type, bool allowed})> entries;
+  final int reportCount;
+
+  BootstrapModel({
+    required this.companyId,
+    required this.fiscalYearId,
+    required this.companyName,
+    required this.yearName,
+    required this.role,
+    required this.tiles,
+    required this.companies,
+    required this.years,
+    required this.entries,
+    required this.reportCount,
+  });
+
+  factory BootstrapModel.fromJson(Map<String, dynamic> json) {
+    final menu = _map(json['menu']);
+    return BootstrapModel(
+      companyId: _map(json['company'])['companyId']?.toString() ?? '',
+      fiscalYearId:
+          _map(json['financialYear'])['fiscalYearId']?.toString() ?? '',
+      companyName: _map(json['company'])['name']?.toString() ?? '',
+      yearName: _map(json['financialYear'])['name']?.toString() ?? '',
+      companies: [
+        for (final c in _maps(json['companies'])) ScopeCompany.fromJson(c),
+      ],
+      years: [
+        for (final y in _maps(json['financialYears'])) ScopeYear.fromJson(y),
+      ],
+      role: _map(json['user'])['role']?.toString() ?? '',
+      tiles: _maps(_map(menu['home'])['tiles'])
+          .map(HomeTileModel.fromJson)
           .toList(),
-      reportsText: json['reportsText']?.toString() ?? '',
+      entries: [
+        for (final e in _maps(menu['entries']))
+          (
+            type: e['documentType']?.toString() ?? '',
+            allowed: e['allowed'] == true,
+          ),
+      ],
+      reportCount: (menu['reports'] as List?)?.length ?? 0,
     );
   }
+}
+
+/// One tile's figure from "start/home". Money arrives as text; it is only shown.
+class HomeFigureModel {
+  final String key;
+  final double? value;
+  final String type;
+  final String suffix;
+  final String note;
+  final String error;
+
+  HomeFigureModel({
+    required this.key,
+    required this.value,
+    required this.type,
+    required this.suffix,
+    required this.note,
+    required this.error,
+  });
+
+  factory HomeFigureModel.fromJson(Map<String, dynamic> json) =>
+      HomeFigureModel(
+        key: json['key']?.toString() ?? '',
+        value: double.tryParse(json['value']?.toString() ?? ''),
+        type: json['type']?.toString() ?? '',
+        suffix: json['suffix']?.toString() ?? '',
+        note: json['note']?.toString() ?? '',
+        error: json['error']?.toString() ?? '',
+      );
 }

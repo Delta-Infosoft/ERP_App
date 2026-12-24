@@ -7,6 +7,7 @@ import 'package:erp_app/common/widget/app_ui.dart';
 import 'package:erp_app/common/widget/outstanding/round_icon_button.dart';
 import 'package:erp_app/common/widget/scrolling_text.dart';
 import 'package:erp_app/common/widget/responsive_center.dart';
+import 'package:erp_app/dashboard/view/widget/scope_bar.dart';
 import 'package:erp_app/dashboard/viewmodel/dashboard_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -74,12 +75,14 @@ class DashboardHeader extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
+            ScopeBar(vm: vm),
+            const SizedBox(height: 8),
             Obx(
               () => PeriodBar(
                 text: vm.periodText,
                 onPrevious: vm.previousPeriod,
                 onNext: vm.nextPeriod,
-                onPick: vm.pickPeriod,
+                onPick: () => vm.pickPeriod(context),
               ),
             ),
           ],

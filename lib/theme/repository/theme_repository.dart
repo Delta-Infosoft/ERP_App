@@ -1,42 +1,35 @@
 // theme_repository.dart
 // Only fetches and parses the company theme (set on the website; changes over time).
-// STATIC for now: returns the JSON the theme API will send. When the API is ready,
-// replace the body of getTheme() with the API call — nothing else changes.
-// To try another theme now, change the colours / font below.
 
+import 'package:erp_app/CONSTANT/API_URL.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/theme/model/company_theme_model.dart';
+import 'package:flutter/foundation.dart';
 
 class ThemeRepository {
-  Future<ThemeResponse> getTheme() async {
-    return ThemeResponse.fromJson(_staticResponse);
-  }
+  ThemeRepository({ApiClient? api}) : _api = api ?? ApiClient();
 
-  static const Map<String, dynamic> _staticResponse = {
-    'logoUrl': null,
-    'theme': {
-      'source': 'company',
-      'name': 'Delta Green',
-      'primary': '#0B7A54',
-      'primaryLight': '#16A34A',
-      'primaryDark': '#0B5E45',
-      'accent': '#16A34A',
-      'gradientFrom': '#0B5E45',
-      'gradientTo': '#0B5E45',
-      'onPrimary': '#FFFFFF',
-      'light': {
-        'background': '#F4F6F8',
-        'surface': '#FFFFFF',
-        'text': '#17212B',
-        'textMuted': '#5B6472',
-        'border': '#E4E8EC',
-      },
-      'status': {
-        'approved': '#16A34A',
-        'rejected': '#B42318',
-        'pending': '#E8890C',
-        'info': '#2F6FEB',
-      },
-      'font': {'family': 'Inter', 'baseSize': 14},
-    },
-  };
+  final ApiClient _api;
+
+  /// The theme of [companyName], or the server's default theme if it is not listed.
+  Future<ThemeResponse> getTheme(String companyName) async {
+    final json = await _api.post(ApiUrl.theme, const {}, auth: true);
+    Map? company;
+    for (final c in json['companies'] as List? ?? const []) {
+      if (c is Map && c['name']?.toString() == companyName) {
+        company = c;
+        break;
+      }
+    }
+    final theme = company?['theme'] ?? json['default'];
+    if (theme is! Map) throw const FormatException('Theme answer has no theme');
+    debugPrint(
+      'Theme: ${company == null ? 'default' : companyName} '
+      '(${theme['source']}, ${theme['name']}, ${theme['primary']})',
+    );
+    return ThemeResponse.fromJson({
+      'theme': theme,
+      'logoUrl': company?['logoUrl'],
+    });
+  }
 }

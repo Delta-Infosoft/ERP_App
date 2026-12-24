@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // purchase_detail_screen.dart — the Denim app's Purchase screen (colours follow the theme, static data).
 
+import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
@@ -15,7 +16,6 @@ import 'package:erp_app/purchase/viewmodel/purchase_register_viewmodel.dart';
 import 'package:erp_app/bill_detail/view/bill_detail_screen.dart';
 import 'package:erp_app/common/widget/skeleton_widget.dart';
 import 'package:erp_app/common/utils/date_extension.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:erp_app/common/widget/common_date_filter_sheet.dart';
 import 'package:erp_app/common/widget/pagination_bar.dart';
 
@@ -74,22 +74,6 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
     'Ledger Group',
     'Stock Group',
     'Stock Category',
-  ];
-
-  final List<Map<String, dynamic>> customers = [
-    {'name': 'New Mahendra Ele', 'amount': '₹ 12,50,000', 'orders': 15},
-    {'name': 'Surana Sub Pump', 'amount': '₹ 8,30,000', 'orders': 12},
-    {'name': 'Raj Electricals', 'amount': '₹ 6,75,000', 'orders': 9},
-    {'name': 'Shree Krishna Traders', 'amount': '₹ 4,20,000', 'orders': 7},
-    {'name': 'Patel Industries', 'amount': '₹ 3,90,000', 'orders': 5},
-  ];
-
-  final List<Map<String, dynamic>> recentItems = [
-    {'name': 'Submersible Pump 5HP', 'qty': '25 Pcs', 'amount': '₹ 3,75,000'},
-    {'name': 'Copper Wire 2.5mm', 'qty': '500 Mtr', 'amount': '₹ 1,25,000'},
-    {'name': 'MCB Switch 32A', 'qty': '100 Pcs', 'amount': '₹ 45,000'},
-    {'name': 'LED Panel Light 18W', 'qty': '200 Pcs', 'amount': '₹ 1,60,000'},
-    {'name': 'PVC Pipe 4 inch', 'qty': '150 Mtr', 'amount': '₹ 67,500'},
   ];
 
   @override
@@ -729,6 +713,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
         controller: _tabScrollController,
         padding: EdgeInsets.symmetric(horizontal: 16),
         scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
         itemCount: tabs.length,
         itemBuilder: (context, index) {
           bool isSelected = selectedTab == index;
@@ -953,7 +938,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                   Expanded(
                     child: Text(
                       item.month,
-                      style: GoogleFonts.inter(
+                      style: appTextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w400,
                         color: Colors.black,
@@ -971,7 +956,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                           Text(
                             '₹ ${isNet ? item.formattedGrandTotalAmt : item.formattedAmount}',
                             textAlign: TextAlign.right,
-                            style: GoogleFonts.inter(
+                            style: appTextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w400,
                               color: Color(0xFF43A047),
@@ -982,7 +967,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                           Text(
                             'Cr',
                             textAlign: TextAlign.right,
-                            style: GoogleFonts.inter(
+                            style: appTextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w400,
                               color: Color(0xFF43A047),
@@ -1023,6 +1008,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
               margin: EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
                 child: Row(
                   children: List.generate(
                     purchaseController.selectedLgrNames.length,
@@ -1081,9 +1067,9 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                 final bill = purchaseController.billPagedItems[index];
                 return InkWell(
                   onTap: () {
-                    Get.to(
+                    toLight(
                       () => BillDetailScreen(
-                        billNo: bill.lgrCode,
+                        billNo: bill.voucherNo,
                         partyName:
                             "${bill.lgrName.replaceAll("u0026", "&")}    ",
                         date: bill.formattedDate,
@@ -1098,7 +1084,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                           purchaseController.selectedDateRange.value.end,
                         ),
                         userId: PrefConfig.userId,
-                        regType: 'Purchase',
+                        regType: bill.documentType,
                         rptPath: bill.rptPath,
                       ),
                     );
@@ -1149,7 +1135,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                                     padding: EdgeInsets.only(right: 32.0),
                                     child: TextScroll(
                                       "${bill.lgrName ?? ''}    ",
-                                      style: GoogleFonts.inter(
+                                      style: appTextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w400,
                                         color: Colors.black,
@@ -1169,7 +1155,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                                   SizedBox(height: 4),
                                   Text(
                                     '${bill.formattedDate} | ${bill.voucherNo}',
-                                    style: GoogleFonts.inter(
+                                    style: appTextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w400,
                                       color: Color(0xff9E9E9E),
@@ -1189,7 +1175,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                                     Text(
                                       '₹ ${isNet ? bill.formattedNetAmt : bill.formattedAmount}',
                                       textAlign: TextAlign.right,
-                                      style: GoogleFonts.inter(
+                                      style: appTextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w600,
                                         color: Colors.black,
@@ -1200,7 +1186,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                                     Text(
                                       'Cr',
                                       textAlign: TextAlign.right,
-                                      style: GoogleFonts.inter(
+                                      style: appTextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
                                         color: Colors.black,
@@ -1231,7 +1217,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                                     children: [
                                       Text(
                                         "View PDF",
-                                        style: GoogleFonts.inter(
+                                        style: appTextStyle(
                                           color: Color(0xffBB0808),
                                           fontWeight: FontWeight.w400,
                                           fontSize: 14,
@@ -1361,7 +1347,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                       padding: EdgeInsets.only(right: 32.0),
                       child: TextScroll(
                         "${item.voucherTypeName}    ",
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -1380,7 +1366,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                     children: [
                       Text(
                         '₹ ${isNet ? item.formattedNetAmt : item.formattedAmount}',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                           color: Color(0xFF43A047),
@@ -1390,7 +1376,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                       SizedBox(width: 4),
                       Text(
                         'Cr',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w400,
                           color: Color(0xFF43A047),
@@ -1608,7 +1594,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                             padding: EdgeInsets.only(right: 32.0),
                             child: TextScroll(
                               "${item.lgrName.replaceAll("u0026", "&")}    ",
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,
                                 color: Colors.black,
@@ -1628,7 +1614,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                           children: [
                             Text(
                               '₹ ${isNet ? item.formattedNetAmt : item.formattedAmount}',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xFF43A047),
@@ -1638,7 +1624,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                             SizedBox(width: 4),
                             Text(
                               'Cr',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xFF43A047),
@@ -1755,7 +1741,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                       height: 24,
                       child: TextScroll(
                         "${item.lgrGrpName ?? ''}    ",
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -1773,7 +1759,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                     children: [
                       Text(
                         '₹ ${isNet ? item.formattedNetAmt : item.formattedAmount}',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                           color: Color(0xFF43A047),
@@ -1783,7 +1769,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                       SizedBox(width: 4),
                       Text(
                         'Cr',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w400,
                           color: Color(0xFF43A047),
@@ -1903,7 +1889,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                                 padding: EdgeInsets.only(right: 32.0),
                                 child: TextScroll(
                                   "${item.itemName}    ",
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w400,
                                     color: Colors.black,
@@ -1920,7 +1906,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                               SizedBox(height: 4),
                               Text(
                                 '${item.formattedQuantity} ${item.umSymbol}',
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w400,
                                   color: Color(0xff9E9E9E),
@@ -1936,7 +1922,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                           children: [
                             Text(
                               '₹ ${isNet ? item.formattedNetAmt : item.formattedTaxableValue}',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xFF43A047),
@@ -1946,7 +1932,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                             SizedBox(width: 4),
                             Text(
                               'Cr',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xFF43A047),
@@ -2052,7 +2038,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                                 height: 24,
                                 child: TextScroll(
                                   "${item.subGroup ?? ''}    ",
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w400,
                                     color: Colors.black,
@@ -2068,7 +2054,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                               SizedBox(height: 4),
                               Text(
                                 '${item.formattedQuantity} ${item.umSymbol}',
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w400,
                                   color: Color(0xff9E9E9E),
@@ -2084,7 +2070,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                           children: [
                             Text(
                               '₹ ${isNet ? item.formattedNetAmt : item.formattedTaxableValue}',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xFF43A047),
@@ -2094,7 +2080,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                             SizedBox(width: 4),
                             Text(
                               'Cr',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xFF43A047),
@@ -2196,7 +2182,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                           height: 24,
                           child: TextScroll(
                             "${item.mainGroup ?? ''}    ",
-                            style: GoogleFonts.inter(
+                            style: appTextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w400,
                               color: Colors.black,
@@ -2210,7 +2196,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                         SizedBox(height: 4),
                         Text(
                           '${item.formattedQuantity} ${item.umSymbol}',
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w400,
                             color: Color(0xff9E9E9E),
@@ -2226,7 +2212,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                     children: [
                       Text(
                         '₹ ${isNet ? item.formattedNetAmt : item.formattedTaxableValue}',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                           color: Color(0xFF43A047),
@@ -2236,7 +2222,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                       SizedBox(width: 4),
                       Text(
                         'Cr',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w400,
                           color: Color(0xFF43A047),

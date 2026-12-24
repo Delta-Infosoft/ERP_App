@@ -1,5 +1,6 @@
 // receivables_screen.dart — the Denim app's Receivables screen (colours follow the theme, static data).
 
+import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/services.dart';
@@ -550,6 +551,7 @@ class _ReceivablesScreenState extends State<ReceivablesScreen> {
             height: 55,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
               padding: EdgeInsets.symmetric(horizontal: 16),
               itemCount: agingFilters.length,
               itemBuilder: (context, index) {
@@ -687,13 +689,12 @@ class _ReceivablesScreenState extends State<ReceivablesScreen> {
 
   Widget _buildReceivableCard(ReceivableResult data) {
     return GestureDetector(
-      onTap: () {
-        // Collect all raw invoices for this party from the full list
-        final partyInvoices = controller.receivablesList
-            .where((item) => item.partyName == data.partyName)
-            .toList();
+      onTap: () async {
+        if (controller.isLoading.value) return;
+        final partyInvoices = await controller.billsOf(data);
+        if (partyInvoices == null) return;
 
-        Get.to(
+        toLight(
           () => ReceivableDetailScreen(
             partyName: data.partyName ?? 'Unknown Party',
             totalOutstanding: data.outstandingAmt,

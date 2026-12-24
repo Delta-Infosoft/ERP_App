@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // debit_note_detail_screen.dart — the Denim app's DebitNoteDetailScreen (colours follow the theme, static data).
 
+import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
@@ -14,7 +15,6 @@ import 'package:erp_app/debit_note/viewmodel/debit_note_viewmodel.dart';
 import 'package:erp_app/common/widget/skeleton_widget.dart';
 import 'package:erp_app/bill_detail/view/bill_detail_screen.dart';
 import 'package:erp_app/common/utils/date_extension.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:erp_app/common/widget/common_date_filter_sheet.dart';
 import 'package:erp_app/common/widget/pagination_bar.dart';
@@ -899,6 +899,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
         padding: EdgeInsets.symmetric(horizontal: 16),
         controller: _tabScrollController,
         scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
         itemCount: tabs.length,
         itemBuilder: (context, index) {
           bool isSelected = selectedTab == index;
@@ -1090,7 +1091,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                     Expanded(
                       child: Text(
                         item.month,
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -1104,7 +1105,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                         Text(
                           '₹ ${isNet ? item.formattedGrandTotalAmt : item.formattedAmount}',
                           textAlign: TextAlign.right,
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1115,7 +1116,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                         Text(
                           'Cr',
                           textAlign: TextAlign.right,
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1204,7 +1205,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                     Expanded(
                       child: Text(
                         item.voucherTypeName,
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -1217,7 +1218,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                       children: [
                         Text(
                           '₹ ${isNet ? item.formattedNetAmt : item.formattedAmount}',
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1227,7 +1228,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                         SizedBox(width: 4),
                         Text(
                           'Cr',
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1288,6 +1289,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
               margin: EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
                 child: Row(
                   children: List.generate(
                     debitNoteController.selectedLgrNames.length,
@@ -1346,7 +1348,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                 final bill = debitNoteController.billPagedItems[index];
                 return InkWell(
                   onTap: () {
-                    Get.to(
+                    toLight(
                       () => BillDetailScreen(
                         billNo: bill.voucherNo,
                         partyName:
@@ -1403,7 +1405,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                                 padding: EdgeInsets.only(right: 32.0),
                                 child: TextScroll(
                                   "${bill.lgrName.replaceAll("u0026", "&")}    ",
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w400,
                                     color: Colors.black,
@@ -1421,7 +1423,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                               SizedBox(height: 4),
                               Text(
                                 '${bill.formattedDate} | ${bill.voucherNo}',
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w400,
                                   color: Color(0xff9E9E9E),
@@ -1437,7 +1439,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                             Text(
                               '₹ ${isNet ? bill.formattedNetAmt : bill.formattedAmount}',
                               textAlign: TextAlign.right,
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.black,
@@ -1645,7 +1647,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                             padding: EdgeInsets.only(right: 32.0),
                             child: TextScroll(
                               "${item.lgrName ?? ''}    ",
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w400,
                                 color: Colors.black,
@@ -1665,7 +1667,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                           children: [
                             Text(
                               '₹ ${isNet ? item.formattedNetAmt : item.formattedAmount}',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xffBB0808),
@@ -1675,7 +1677,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                             SizedBox(width: 4),
                             Text(
                               'Cr',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xffBB0808),
@@ -1764,7 +1766,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                       height: 24,
                       child: TextScroll(
                         "${item.lgrGrpName ?? ''}    ",
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -1782,7 +1784,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                     children: [
                       Text(
                         '₹ ${isNet ? item.formattedNetAmt : item.formattedAmount}',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -1792,7 +1794,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                       SizedBox(width: 4),
                       Text(
                         'Cr',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -1892,7 +1894,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                                 padding: EdgeInsets.only(right: 32.0),
                                 child: TextScroll(
                                   "${item.itemName}    ",
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w400,
                                     color: Colors.black,
@@ -1918,7 +1920,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                                 ),
                                 child: Text(
                                   '${item.formattedQuantity} ${item.umSymbol}',
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 15,
                                     color: Color(0xff9E9E9E),
                                     fontWeight: FontWeight.w400,
@@ -1931,7 +1933,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                         ),
                         Text(
                           '₹ ${isNet ? item.formattedNetAmt : item.formattedTaxableValue}',
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -2020,7 +2022,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                                 height: 24,
                                 child: TextScroll(
                                   "${item.subGroup ?? ''}    ",
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w400,
                                     color: Colors.black,
@@ -2045,7 +2047,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                                 ),
                                 child: Text(
                                   '${item.formattedQuantity} ${item.umSymbol}',
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 15,
                                     color: Color(0xff9E9E9E),
                                     fontWeight: FontWeight.w400,
@@ -2062,7 +2064,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                           children: [
                             Text(
                               '₹ ${isNet ? item.formattedNetAmt : item.formattedTaxableValue}',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xffBB0808),
@@ -2072,7 +2074,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                             SizedBox(width: 4),
                             Text(
                               'Cr',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xffBB0808),
@@ -2158,7 +2160,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                           height: 24,
                           child: TextScroll(
                             "${item.mainGroup ?? ''}    ",
-                            style: GoogleFonts.inter(
+                            style: appTextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w400,
                               color: Colors.black,
@@ -2181,7 +2183,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                           ),
                           child: Text(
                             '${item.formattedQuantity} ${item.umSymbol}',
-                            style: GoogleFonts.inter(
+                            style: appTextStyle(
                               fontSize: 15,
                               color: Color(0xff9E9E9E),
                               fontWeight: FontWeight.w400,
@@ -2198,7 +2200,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                     children: [
                       Text(
                         '₹ ${isNet ? item.formattedNetAmt : item.formattedTaxableValue}',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -2208,7 +2210,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                       SizedBox(width: 4),
                       Text(
                         'Cr',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),

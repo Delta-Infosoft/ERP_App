@@ -1,4 +1,5 @@
 // main.dart
+import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/CONSTANT/app_status_bar.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
@@ -62,7 +63,8 @@ class MyApp extends StatelessWidget {
         title: 'ERP App',
         debugShowCheckedModeBanner: false,
         theme: themes.themeData,
-        themeMode: ThemeMode.light,
+        darkTheme: themes.darkThemeData,
+        themeMode: themes.mode.value,
         builder: (context, child) => ForceUpdateGate(
           upgrader: _upgrader,
           child: appBuilder(context, child),
@@ -74,9 +76,15 @@ class MyApp extends StatelessWidget {
   }
 }
 
-/// Every phone: keep the user's font-size setting, but within a range the layouts fit.
+/// Every phone: keep the user's font-size setting, but within a range the layouts
+/// fit, and keep every screen above the system's navigation buttons. Android draws
+/// the app behind them, so screens were showing through underneath.
 Widget appBuilder(BuildContext context, Widget? child) {
   final mq = MediaQuery.of(context);
+  final theme = Theme.of(context);
+  final dark = theme.brightness == Brightness.dark;
+  final strip =
+      theme.extension<AppBrand>()?.surface ?? theme.colorScheme.surface;
   return MediaQuery(
     data: mq.copyWith(
       textScaler: mq.textScaler.clamp(
@@ -84,6 +92,17 @@ Widget appBuilder(BuildContext context, Widget? child) {
         maxScaleFactor: 1.15,
       ),
     ),
-    child: child!,
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        systemNavigationBarColor: strip,
+        systemNavigationBarIconBrightness: dark
+            ? Brightness.light
+            : Brightness.dark,
+      ),
+      child: ColoredBox(
+        color: strip,
+        child: SafeArea(top: false, left: false, right: false, child: child!),
+      ),
+    ),
   );
 }

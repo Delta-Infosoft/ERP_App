@@ -1,8 +1,6 @@
 // entry_done_screen.dart
-// After submit (as the prototype): ✓, "Submitted for approval" / "Entry saved", summary card,
-// View in approvals / Create another / Back to entry forms.
+// After submit: ✓, server message & warning, summary card, View in approvals / Create another / Back.
 
-import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/approvals/viewmodel/approvals_viewmodel.dart';
@@ -43,11 +41,11 @@ class EntryDoneScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 64),
-                    const Center(
+                    Center(
                       child: ResultHero(
                         icon: AppIcons.check,
-                        bg: AppColors.toastOkBg,
-                        fg: AppColors.badgeOkText,
+                        bg: b.toastOkBg,
+                        fg: b.badgeOkText,
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -60,34 +58,49 @@ class EntryDoneScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      r.sentForApproval
-                          ? '${d.name} ${r.no} is now pending with the approver.'
-                          : '${d.name} ${r.no} has been saved.',
+                      r.message.isNotEmpty
+                          ? r.message
+                          : (r.sentForApproval
+                                ? '${d.name} ${r.no} is now pending with the approver.'
+                                : '${d.name} ${r.no} has been saved.'),
                       textAlign: TextAlign.center,
                       style: b.font(size: 13, color: b.textMuted),
                     ),
+                    if (r.warning.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      NoteCard(
+                        icon: AppIcons.info,
+                        text: TextSpan(text: r.warning),
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     AppCard(
                       child: Column(
                         children: [
-                          KeyValueRow(label: 'Document', value: r.no),
-                          const SizedBox(height: 8),
                           KeyValueRow(
-                            label: r.code == 'SO'
-                                ? 'Customer'
-                                : (r.code == 'IND' ? 'Department' : 'Supplier'),
-                            value: r.party,
+                            label: 'Document',
+                            value: r.no.isNotEmpty ? r.no : r.documentType,
                           ),
+                          if (r.status.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            KeyValueRow(label: 'Status', value: r.status),
+                          ],
+                          if (r.waitingOn.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            KeyValueRow(
+                              label: 'Waiting on',
+                              value: r.waitingOn,
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           KeyValueRow(label: 'Items', value: '${r.itemCount}'),
-                          const SizedBox(height: 8),
-                          KeyValueRow(label: 'Amount', value: r.amount),
                         ],
                       ),
                     ),
                     const Spacer(),
                     const SizedBox(height: 20),
-                    if (r.sentForApproval) ...[
+                    if (r.sentForApproval &&
+                        Get.isRegistered<ApprovalsViewModel>()) ...[
                       ActionButton(
                         label: 'View in approvals',
                         kind: ActionKind.ok,
@@ -105,7 +118,9 @@ class EntryDoneScreen extends StatelessWidget {
                       large: true,
                       onTap: () {
                         backToEntry();
-                        Get.find<EntryViewModel>().openCode(r.code);
+                        if (Get.isRegistered<EntryViewModel>()) {
+                          Get.find<EntryViewModel>().openCode(r.documentType);
+                        }
                       },
                     ),
                     const SizedBox(height: 4),

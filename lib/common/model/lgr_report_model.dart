@@ -46,6 +46,7 @@ class LgrReportModel {
   final String narration1;
   final String transactionRowNo;
   final String transactionId;
+  final String documentType;
   final String transactionLnId;
   final String insertedOn;
   final String srNo;
@@ -79,6 +80,7 @@ class LgrReportModel {
     this.narration1 = '',
     this.transactionRowNo = '',
     this.transactionId = '',
+    this.documentType = '',
     this.transactionLnId = '',
     this.insertedOn = '',
     this.srNo = '',

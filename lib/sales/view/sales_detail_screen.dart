@@ -2,6 +2,7 @@
 // sales_detail_screen.dart — the Denim app's Sales screen (colours follow the theme, static data).
 
 // ignore_for_file: file_names, prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
@@ -12,14 +13,12 @@ import 'package:text_scroll/text_scroll.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:erp_app/common/utils/number_extension.dart';
-import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:erp_app/sales/viewmodel/sales_register_viewmodel.dart';
 import 'package:erp_app/sales/model/sales_register_model.dart';
 import 'package:erp_app/bill_detail/view/bill_detail_screen.dart';
 import 'package:erp_app/common/widget/pagination_bar.dart';
 import 'package:erp_app/common/widget/skeleton_widget.dart';
 import 'package:erp_app/common/utils/date_extension.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:erp_app/common/widget/common_date_filter_sheet.dart';
 
@@ -65,13 +64,6 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
   Worker? _stockGroupPageWorker;
   Worker? _stockGroupPageSizeWorker;
 
-  // A unique key that is regenerated every time the graph filter changes.
-  // This forces Flutter to fully unmount the old SfCartesianChart before
-  // mounting a new one, preventing the "disposed RenderObject was mutated"
-  // crash from Syncfusion's internal AnimationController.
-  Key _mainChartKey = UniqueKey();
-  bool _isDeactivated = false;
-  bool _canPop = false;
   // When true, the next Ledger-tab selection was triggered programmatically
   // (drill-down from VT or LgrGrp) — skip the auto-reset fetch.
   bool _skipLgrFetch = false;
@@ -282,12 +274,6 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
   }
 
   @override
-  void deactivate() {
-    _isDeactivated = true;
-    super.deactivate();
-  }
-
-  @override
   void dispose() {
     _billPageWorker?.dispose();
     _billPageSizeWorker?.dispose();
@@ -311,105 +297,86 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
   Widget build(BuildContext context) {
     return denimTextTheme(
       context,
-      PopScope(
-        canPop: _canPop,
-        onPopInvoked: (bool didPop) async {
-          if (didPop) return;
-          setState(() {
-            _isDeactivated = true;
-            _canPop = true;
-          });
-          await Future.delayed(Duration(milliseconds: 50));
-          if (context.mounted) {
-            Navigator.of(context).pop();
-          }
-        },
-        child: Scaffold(
-          backgroundColor: Color(0xFFF9FAFE),
-          extendBodyBehindAppBar: true,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            automaticallyImplyLeading: false,
-            toolbarHeight: 0,
-            systemOverlayStyle: SystemUiOverlayStyle(
-              statusBarColor: Colors.transparent,
-              statusBarIconBrightness: Brightness.dark,
-              statusBarBrightness: Brightness.light,
-            ),
+      Scaffold(
+        backgroundColor: Color(0xFFF9FAFE),
+        extendBodyBehindAppBar: true,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          automaticallyImplyLeading: false,
+          toolbarHeight: 0,
+          systemOverlayStyle: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
           ),
-          body: Column(
-            children: [
-              SizedBox(
-                height: 158, // Fixed height for header + date selector with clean spacing
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    // Header Background (10% 7A6BFF) — matches Dashboard
-                    Container(
-                      height: 133,
-                      decoration: BoxDecoration(
-                        color: kBrandColor.withOpacity(0.10),
-                        borderRadius: BorderRadius.only(
-                          bottomLeft: Radius.circular(40),
-                          bottomRight: Radius.circular(40),
-                        ),
+        ),
+        body: Column(
+          children: [
+            SizedBox(
+              height: 158, // Fixed height for header + date selector with clean spacing
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // Header Background (10% 7A6BFF) — matches Dashboard
+                  Container(
+                    height: 133,
+                    decoration: BoxDecoration(
+                      color: kBrandColor.withOpacity(0.10),
+                      borderRadius: BorderRadius.only(
+                        bottomLeft: Radius.circular(40),
+                        bottomRight: Radius.circular(40),
                       ),
                     ),
-                    Positioned(
-                      top: 45,
-                      left: 0,
-                      right: 0,
-                      child: _buildCustomAppBar(),
-                    ),
-                    Positioned(
-                      top: 108,
-                      left: 0,
-                      right: 0,
-                      child: _buildModernDateSelector(),
-                    ),
+                  ),
+                  Positioned(
+                    top: 45,
+                    left: 0,
+                    right: 0,
+                    child: _buildCustomAppBar(),
+                  ),
+                  Positioned(
+                    top: 108,
+                    left: 0,
+                    right: 0,
+                    child: _buildModernDateSelector(),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: 20),
+
+            // Total Amount Card — visible for all filters
+            Padding(
+              padding: EdgeInsets.only(top: 7, bottom: 10, left: 16, right: 16),
+              child: _buildTotalAmountCard(),
+            ),
+
+            // TABS SECTION (Scrollable pills)
+            _buildModernTabs(),
+
+            // CONTENT SECTION
+            Expanded(
+              child: SafeArea(
+                top: false,
+                bottom: true,
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildSummaryTab(), // New Summary Tab
+                    _buildMonthList(),
+                    _buildBillList(),
+                    _buildLedgerList(),
+                    _buildStockItemList(),
+                    _buildVTList(),
+                    _buildLedgerGroupList(),
+                    _buildStockGroupList(),
+                    _buildStockCategoryList(),
                   ],
                 ),
               ),
-              SizedBox(height: 20),
-
-              // Total Amount Card — visible for all filters
-              Padding(
-                padding: EdgeInsets.only(
-                  top: 7,
-                  bottom: 10,
-                  left: 16,
-                  right: 16,
-                ),
-                child: _buildTotalAmountCard(),
-              ),
-
-              // TABS SECTION (Scrollable pills)
-              _buildModernTabs(),
-
-              // CONTENT SECTION
-              Expanded(
-                child: SafeArea(
-                  top: false,
-                  bottom: true,
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _buildSummaryTab(), // New Summary Tab
-                      _buildMonthList(),
-                      _buildBillList(),
-                      _buildLedgerList(),
-                      _buildStockItemList(),
-                      _buildVTList(),
-                      _buildLedgerGroupList(),
-                      _buildStockGroupList(),
-                      _buildStockCategoryList(),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -619,6 +586,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
         controller: _tabScrollController,
         padding: EdgeInsets.symmetric(horizontal: 16),
         scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
         itemCount: tabs.length,
         itemBuilder: (context, index) {
           bool isSelected = selectedTab == index;
@@ -719,16 +687,10 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _buildMiniToggle('Gross', !isNet, () {
-                        setState(() {
-                          isNet = false;
-                          _mainChartKey = UniqueKey();
-                        });
+                        setState(() => isNet = false);
                       }),
                       _buildMiniToggle('Net', isNet, () {
-                        setState(() {
-                          isNet = true;
-                          _mainChartKey = UniqueKey();
-                        });
+                        setState(() => isNet = true);
                       }),
                     ],
                   ),
@@ -1255,134 +1217,191 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
           ),
           SizedBox(height: 10),
           // Bar Chart
-          SizedBox(
-            height: 250,
-            child: _isDeactivated
-                ? SizedBox.shrink()
-                : Obx(
-                    () => SfCartesianChart(
-                      key: _mainChartKey,
-                      plotAreaBorderWidth: 0,
-                      primaryXAxis: CategoryAxis(
-                        majorGridLines: MajorGridLines(width: 0),
-                        axisLine: AxisLine(width: 0),
-                        labelStyle: appTextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey,
+          SizedBox(height: 250, child: Obx(() => _buildSalesBarChart())),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSalesBarChart() {
+    final loading = salesController.isLoading.value;
+    final items = loading
+        ? [
+            SalesRegisterModel(month: ' ', amount: '30', grandTotalAmt: '30'),
+            SalesRegisterModel(month: '  ', amount: '60', grandTotalAmt: '60'),
+            SalesRegisterModel(month: '   ', amount: '40', grandTotalAmt: '40'),
+            SalesRegisterModel(
+              month: '    ',
+              amount: '80',
+              grandTotalAmt: '80',
+            ),
+            SalesRegisterModel(
+              month: '     ',
+              amount: '50',
+              grandTotalAmt: '50',
+            ),
+            SalesRegisterModel(
+              month: '      ',
+              amount: '70',
+              grandTotalAmt: '70',
+            ),
+          ]
+        : salesController.monthData.toList();
+
+    if (items.isEmpty) {
+      return Center(
+        child: Text(
+          'No chart data',
+          style: appTextStyle(fontSize: 12, color: Colors.grey),
+        ),
+      );
+    }
+
+    final values = [
+      for (final s in items)
+        double.tryParse(isNet ? s.grandTotalAmt : s.amount) ?? 0.0,
+    ];
+    final maxVal = values.fold<double>(0, (m, v) => v > m ? v : m);
+    final safeMax = maxVal <= 0 ? 1.0 : maxVal;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!loading)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 24, right: 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  _formatYAxisValue(safeMax),
+                  style: appTextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey,
+                  ),
+                ),
+                Text(
+                  _formatYAxisValue(safeMax / 2),
+                  style: appTextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey,
+                  ),
+                ),
+                Text(
+                  '0',
+                  style: appTextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              const labelSpace = 24.0;
+              const topLabelSpace = 18.0;
+              final barAreaHeight =
+                  (constraints.maxHeight - labelSpace - topLabelSpace).clamp(
+                    20.0,
+                    300.0,
+                  );
+
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    bottom: labelSpace,
+                    top: topLabelSpace,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Divider(
+                          height: 1,
+                          color: Colors.grey.withOpacity(0.25),
                         ),
-                      ),
-                      primaryYAxis: NumericAxis(
-                        majorGridLines: MajorGridLines(
-                          width: 1,
-                          color: Colors.grey.withOpacity(0.4),
-                          dashArray: [3, 3],
+                        Divider(
+                          height: 1,
+                          color: Colors.grey.withOpacity(0.25),
                         ),
-                        axisLine: AxisLine(width: 0),
-                        axisLabelFormatter: (AxisLabelRenderDetails details) =>
-                            ChartAxisLabel(
-                              salesController.isLoading.value
-                                  ? ''
-                                  : _formatYAxisValue(details.value.toDouble()),
-                              appTextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey,
-                              ),
-                            ),
-                      ),
-                      tooltipBehavior: TooltipBehavior(enable: true),
-                      series: <CartesianSeries>[
-                        ColumnSeries<SalesRegisterModel, String>(
-                          animationDuration: 0,
-                          width: 0.4,
-                          dataSource: salesController.isLoading.value
-                              ? [
-                                  SalesRegisterModel(
-                                    month: ' ',
-                                    amount: '30',
-                                    grandTotalAmt: '30',
-                                  ),
-                                  SalesRegisterModel(
-                                    month: '  ',
-                                    amount: '60',
-                                    grandTotalAmt: '60',
-                                  ),
-                                  SalesRegisterModel(
-                                    month: '   ',
-                                    amount: '40',
-                                    grandTotalAmt: '40',
-                                  ),
-                                  SalesRegisterModel(
-                                    month: '    ',
-                                    amount: '80',
-                                    grandTotalAmt: '80',
-                                  ),
-                                  SalesRegisterModel(
-                                    month: '     ',
-                                    amount: '50',
-                                    grandTotalAmt: '50',
-                                  ),
-                                  SalesRegisterModel(
-                                    month: '      ',
-                                    amount: '70',
-                                    grandTotalAmt: '70',
-                                  ),
-                                ]
-                              : salesController.monthData.toList(),
-                          xValueMapper: (SalesRegisterModel sales, _) =>
-                              salesController.isLoading.value
-                              ? sales.month
-                              : _getShortMonth(sales.month),
-                          yValueMapper: (SalesRegisterModel sales, _) =>
-                              double.tryParse(
-                                isNet ? sales.grandTotalAmt : sales.amount,
-                              ) ??
-                              0,
-                          name: isNet ? 'Net Sales' : 'Gross Sales',
-                          color: salesController.isLoading.value
-                              ? Colors.grey[200]
-                              : Color(0xFFD98A54),
-                          borderRadius: BorderRadius.only(
-                            topLeft: Radius.circular(8),
-                            topRight: Radius.circular(8),
-                          ),
-                          dataLabelSettings: DataLabelSettings(
-                            isVisible: !salesController.isLoading.value,
-                            labelAlignment: ChartDataLabelAlignment.outer,
-                            builder:
-                                (
-                                  dynamic data,
-                                  dynamic point,
-                                  dynamic series,
-                                  int pointIndex,
-                                  int seriesIndex,
-                                ) {
-                                  final item = data as SalesRegisterModel;
-                                  final val =
-                                      double.tryParse(
-                                        isNet
-                                            ? item.grandTotalAmt
-                                            : item.amount,
-                                      ) ??
-                                      0;
-                                  return Text(
-                                    _formatGraphValue(val),
+                        Divider(
+                          height: 1,
+                          color: Colors.grey.withOpacity(0.25),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (var i = 0; i < items.length; i++)
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              if (!loading)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: Text(
+                                    _formatGraphValue(values[i]),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: appTextStyle(
                                       fontSize: 9,
                                       fontWeight: FontWeight.w600,
                                       color: Colors.grey[500],
                                     ),
-                                  );
-                                },
+                                  ),
+                                ),
+                              Tooltip(
+                                message: loading
+                                    ? ''
+                                    : '${_getShortMonth(items[i].month)}: ${_formatGraphValue(values[i])}',
+                                child: Container(
+                                  width: 22,
+                                  height:
+                                      ((values[i] / safeMax) * barAreaHeight)
+                                          .clamp(4.0, barAreaHeight),
+                                  decoration: BoxDecoration(
+                                    color: loading
+                                        ? Colors.grey[200]
+                                        : const Color(0xFFD98A54),
+                                    borderRadius: const BorderRadius.only(
+                                      topLeft: Radius.circular(8),
+                                      topRight: Radius.circular(8),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              SizedBox(
+                                height: 18,
+                                child: Text(
+                                  loading ? '' : _getShortMonth(items[i].month),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: appTextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.grey,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                    ],
                   ),
+                ],
+              );
+            },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1601,7 +1620,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                       height: 24,
                       child: TextScroll(
                         "${item.lgrGrpName}    ",
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -1619,7 +1638,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                     children: [
                       Text(
                         '₹ ${isNet ? item.formattedNetAmt : item.formattedAmount}',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -1629,7 +1648,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                       SizedBox(width: 4),
                       Text(
                         'Dr',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -1760,7 +1779,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                   Expanded(
                     child: Text(
                       item.month,
-                      style: GoogleFonts.inter(
+                      style: appTextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w400,
                         color: Colors.black,
@@ -1777,7 +1796,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                           Text(
                             '₹ ${isNet ? item.formattedGrandTotalAmt : item.formattedAmount}',
                             textAlign: TextAlign.right,
-                            style: GoogleFonts.inter(
+                            style: appTextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w400,
                               color: Color(0xffBB0808),
@@ -1788,7 +1807,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                           Text(
                             'Dr',
                             textAlign: TextAlign.right,
-                            style: GoogleFonts.inter(
+                            style: appTextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w400,
                               color: Color(0xffBB0808),
@@ -1940,30 +1959,14 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
 
     if (!mounted) return;
 
-    // 1. Temporarily deactivate/unmount the chart.
-    setState(() {
-      _isDeactivated = true;
-    });
+    salesController.isLoading.value = true;
+    salesController.clearAllData();
+    salesController.selectedDateRange.value = DateTimeRange(
+      start: start,
+      end: end,
+    );
 
-    // 2. Perform updates after the current frame commits the unmount.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-
-      salesController.isLoading.value = true;
-      salesController.clearAllData();
-      salesController.selectedDateRange.value = DateTimeRange(
-        start: start,
-        end: end,
-      );
-
-      setState(() {
-        _mainChartKey = UniqueKey();
-        _isDeactivated = false;
-      });
-
-      // 3. Fetch new data
-      _refreshActiveTabData(graphType);
-    });
+    _refreshActiveTabData(graphType);
   }
 
   void _refreshActiveTabData(String graphType) {
@@ -2019,23 +2022,8 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
 
   void _refreshData() {
     if (!mounted) return;
-
-    setState(() {
-      _isDeactivated = true;
-    });
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-
-      salesController.clearAllData();
-
-      setState(() {
-        _mainChartKey = UniqueKey();
-        _isDeactivated = false;
-      });
-
-      _refreshActiveTabData('Month');
-    });
+    salesController.clearAllData();
+    _refreshActiveTabData('Month');
   }
 
   void _previousDateRange() {
@@ -2093,6 +2081,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
               margin: EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
                 child: Row(
                   children: List.generate(
                     salesController.selectedLgrNames.length,
@@ -2151,7 +2140,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                 final bill = salesController.billPagedItems[index];
                 return InkWell(
                   onTap: () {
-                    Get.to(
+                    toLight(
                       () => BillDetailScreen(
                         billNo: bill.voucherNo,
                         partyName:
@@ -2168,7 +2157,9 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                           'dd-MMM-yyyy',
                         ).format(salesController.selectedDateRange.value.end),
                         userId: PrefConfig.userId,
-                        regType: 'Sales',
+                        regType: bill.documentType.isNotEmpty
+                            ? bill.documentType
+                            : 'Sales',
                         rptPath: bill.rptPath,
                       ),
                     );
@@ -2219,7 +2210,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                                     padding: EdgeInsets.only(right: 32.0),
                                     child: TextScroll(
                                       "${bill.lgrName.replaceAll("u0026", "&")}    ",
-                                      style: GoogleFonts.inter(
+                                      style: appTextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w400,
                                         color: Colors.black,
@@ -2239,7 +2230,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                                   SizedBox(height: 4),
                                   Text(
                                     '${bill.formattedDate} | ${bill.voucherNo}',
-                                    style: GoogleFonts.inter(
+                                    style: appTextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w400,
                                       color: Color(0xff9E9E9E),
@@ -2259,7 +2250,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                                     Text(
                                       '₹ ${isNet ? bill.formattedNetAmt : bill.formattedTaxableValue}',
                                       textAlign: TextAlign.right,
-                                      style: GoogleFonts.inter(
+                                      style: appTextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w600,
                                         color: Colors.black,
@@ -2270,7 +2261,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                                     Text(
                                       'Dr',
                                       textAlign: TextAlign.right,
-                                      style: GoogleFonts.inter(
+                                      style: appTextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
                                         color: Colors.black,
@@ -2301,7 +2292,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                                     children: [
                                       Text(
                                         "View PDF",
-                                        style: GoogleFonts.inter(
+                                        style: appTextStyle(
                                           color: Color(0xffBB0808),
                                           fontWeight: FontWeight.w400,
                                           fontSize: 14,
@@ -2539,7 +2530,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                             padding: EdgeInsets.only(right: 32.0),
                             child: TextScroll(
                               "${item.lgrName.replaceAll("u0026", "&")}    ",
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,
                                 color: Colors.black,
@@ -2559,7 +2550,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                           children: [
                             Text(
                               '₹ ${isNet ? item.formattedNetAmt : item.formattedAmount}',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xffBB0808),
@@ -2569,7 +2560,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                             SizedBox(width: 4),
                             Text(
                               'Dr',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xffBB0808),
@@ -2693,7 +2684,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                       padding: EdgeInsets.only(right: 32.0),
                       child: TextScroll(
                         "${item.voucherTypeName}    ",
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -2712,7 +2703,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                     children: [
                       Text(
                         '₹ ${isNet ? item.formattedNetAmt : item.formattedAmount}',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -2722,7 +2713,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                       SizedBox(width: 4),
                       Text(
                         'Dr',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -2846,7 +2837,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                                 padding: EdgeInsets.only(right: 32.0),
                                 child: TextScroll(
                                   "${item.itemName}    ",
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w400,
                                     color: Colors.black,
@@ -2863,7 +2854,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                               SizedBox(height: 4),
                               Text(
                                 '${item.formattedQuantity} ${item.umSymbol}',
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w400,
                                   color: Color(0xff9E9E9E),
@@ -2879,7 +2870,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                           children: [
                             Text(
                               '₹ ${isNet ? item.formattedNetAmt : item.formattedTaxableValue}',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xffBB0808),
@@ -2889,7 +2880,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                             SizedBox(width: 4),
                             Text(
                               'Dr',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xffBB0808),
@@ -2995,7 +2986,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                                 height: 24,
                                 child: TextScroll(
                                   "${item.subGroup}    ",
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w400,
                                     color: Colors.black,
@@ -3011,7 +3002,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                               SizedBox(height: 4),
                               Text(
                                 '${item.formattedQuantity} ${item.umSymbol}',
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w400,
                                   color: Color(0xff9E9E9E),
@@ -3027,7 +3018,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                           children: [
                             Text(
                               '₹ ${isNet ? item.formattedNetAmt : item.formattedTaxableValue}',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xffBB0808),
@@ -3037,7 +3028,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                             SizedBox(width: 4),
                             Text(
                               'Dr',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xffBB0808),
@@ -3139,7 +3130,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                           height: 24,
                           child: TextScroll(
                             "${item.mainGroup}    ",
-                            style: GoogleFonts.inter(
+                            style: appTextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w400,
                               color: Colors.black,
@@ -3153,7 +3144,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                         SizedBox(height: 4),
                         Text(
                           '${item.formattedQuantity} ${item.umSymbol}',
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w400,
                             color: Color(0xff9E9E9E),
@@ -3169,7 +3160,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                     children: [
                       Text(
                         '₹ ${isNet ? item.formattedNetAmt : item.formattedTaxableValue}',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),
@@ -3179,7 +3170,7 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                       SizedBox(width: 4),
                       Text(
                         'Dr',
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w400,
                           color: Color(0xffBB0808),

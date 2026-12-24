@@ -1,8 +1,10 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
-// bank_viewmodel.dart — Denim's BankController (static data via the repository).
+// bank_viewmodel.dart — Denim's BankController, with live data via the repository.
 
 import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -77,7 +79,13 @@ class BankViewModel extends GetxController {
         vtData.clear();
       }
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Error fetching bank data: $e');
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: 'Error fetching bank data: $e');
+      }
+      AppToast.show(
+        e is ApiException ? e.message : 'Could not load bank accounts.',
+        kind: ToastKind.bad,
+      );
       vtData.clear();
     } finally {
       isVTLoading.value = false;

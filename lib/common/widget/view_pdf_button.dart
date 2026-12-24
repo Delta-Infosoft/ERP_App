@@ -1,9 +1,9 @@
 // view_pdf_button.dart — ported from the Denim app (PDF opens later).
 
+import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class ViewPdfButton extends StatelessWidget {
   final String rptPath;
@@ -40,7 +40,7 @@ class ViewPdfButton extends StatelessWidget {
         children: [
           Text(
             "View PDF",
-            style: GoogleFonts.inter(
+            style: appTextStyle(
               color: Color(0xffBB0808),
               fontWeight: FontWeight.w400,
               fontSize: 14,

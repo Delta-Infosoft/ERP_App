@@ -1,5 +1,6 @@
 // skeleton_widget.dart — ported from the Denim app.
 
+import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:flutter/material.dart';
 
 // ─────────────────────────────────────────────────────────────
@@ -57,11 +58,11 @@ class _ShimmerBoxState extends State<_ShimmerBox>
               begin: Alignment(_anim.value - 1, 0),
               end: Alignment(_anim.value + 1, 0),
               colors: [
-                Color(0xFFEEEEEE),
-                Color(0xFFE0E0E0),
-                Color(0xFFD5D5D5),
-                Color(0xFFE0E0E0),
-                Color(0xFFEEEEEE),
+                AppBrand.of(context).fieldFill,
+                AppBrand.of(context).border,
+                AppBrand.of(context).inputBorder,
+                AppBrand.of(context).border,
+                AppBrand.of(context).fieldFill,
               ],
               stops: [0.0, 0.25, 0.5, 0.75, 1.0],
             ),
@@ -104,7 +105,7 @@ class SkeletonListItem extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 12),
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppBrand.of(context).surface,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -165,7 +166,7 @@ class SkeletonBillItem extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 12),
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppBrand.of(context).surface,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -272,7 +273,7 @@ class SkeletonLedgerItem extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 12),
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppBrand.of(context).surface,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -372,7 +373,7 @@ class SkeletonVoucherItem extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 10),
       padding: EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppBrand.of(context).surface,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(

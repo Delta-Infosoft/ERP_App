@@ -8,9 +8,11 @@
 // Dev check: lower `version:` in pubspec.yaml below the live store version, run the app, and the
 // popup shows once the store answers. Put the version back before building a release.
 
+import 'package:erp_app/common/upgrade/server_update.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:upgrader/upgrader.dart';
 
 class ForceUpdateGate extends StatefulWidget {
@@ -49,29 +51,34 @@ class _ForceUpdateGateState extends State<ForceUpdateGate> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<UpgraderState>(
-      initialData: widget.upgrader.state,
-      stream: widget.upgrader.stateStream,
-      builder: (context, snapshot) {
-        final state = snapshot.data;
-        final mustUpdate =
-            state?.versionInfo != null &&
-            widget.upgrader.shouldDisplayUpgrade();
-        return Stack(
-          children: [
-            ExcludeSemantics(excluding: mustUpdate, child: widget.child),
-            if (mustUpdate)
-              Positioned.fill(
-                child: _UpdateRequiredPopup(
-                  releaseNotes: widget.upgrader.releaseNotes,
-                  opening: _opening,
-                  onUpdate: _openStore,
+    return Obx(() {
+      // The server may also say this app is too old (start/bootstrap → api).
+      final serverSaysUpdate = ServerUpdate.required.value;
+      return StreamBuilder<UpgraderState>(
+        initialData: widget.upgrader.state,
+        stream: widget.upgrader.stateStream,
+        builder: (context, snapshot) {
+          final state = snapshot.data;
+          final mustUpdate =
+              serverSaysUpdate ||
+              (state?.versionInfo != null &&
+                  widget.upgrader.shouldDisplayUpgrade());
+          return Stack(
+            children: [
+              ExcludeSemantics(excluding: mustUpdate, child: widget.child),
+              if (mustUpdate)
+                Positioned.fill(
+                  child: _UpdateRequiredPopup(
+                    releaseNotes: widget.upgrader.releaseNotes,
+                    opening: _opening,
+                    onUpdate: _openStore,
+                  ),
                 ),
-              ),
-          ],
-        );
-      },
-    );
+            ],
+          );
+        },
+      );
+    });
   }
 }
 

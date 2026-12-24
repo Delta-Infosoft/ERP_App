@@ -16,6 +16,9 @@ class PurchaseBillModel {
   final String voucherNo;
   final String transactionId;
 
+  /// The server's document type: PurchaseBill, Expense or Journal.
+  final String documentType;
+
   PurchaseBillModel({
     required this.lgrName,
     required this.lgrCode,
@@ -27,6 +30,7 @@ class PurchaseBillModel {
     required this.rptPath,
     required this.voucherNo,
     this.transactionId = '',
+    this.documentType = 'PurchaseBill',
   });
 
   factory PurchaseBillModel.fromJson(Map<String, dynamic> json) {

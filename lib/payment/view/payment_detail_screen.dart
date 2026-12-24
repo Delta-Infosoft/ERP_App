@@ -1,6 +1,8 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // payment_detail_screen.dart — the Denim app's Payment screen (colours follow the theme, static data).
 
+import 'package:erp_app/common/utils/number_extension.dart';
+import 'package:erp_app/common/widget/open_document.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
@@ -14,7 +16,6 @@ import 'package:erp_app/receipt/model/payment_receipt_model.dart';
 
 import 'package:erp_app/common/widget/skeleton_widget.dart';
 import 'package:erp_app/common/utils/date_extension.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:erp_app/common/widget/common_date_filter_sheet.dart';
 import 'package:erp_app/common/widget/pagination_bar.dart';
@@ -671,6 +672,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
         controller: _tabScrollController,
         padding: EdgeInsets.symmetric(horizontal: 16),
         scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
         itemCount: tabs.length,
         itemBuilder: (context, index) {
           bool isSelected = selectedTab == index;
@@ -776,6 +778,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                     margin: EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
                       child: Row(
                         children: List.generate(
                           paymentController.selectedLgrNames.length,
@@ -939,156 +942,172 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
               itemCount: paymentController.billPagedItems.length,
               itemBuilder: (context, index) {
                 final bill = paymentController.billPagedItems[index];
-                return Container(
-                  margin: EdgeInsets.only(bottom: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.03),
-                        blurRadius: 12,
-                        offset: Offset(0, 4),
-                      ),
-                    ],
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => openDocument(
+                    documentType: bill.documentType,
+                    documentId: bill.documentId,
+                    number: bill.voucherNo ?? '',
+                    party: bill.lgrName ?? '',
+                    date: bill.date ?? '',
+                    type: bill.voucherTypeName ?? '',
+                    amount: (double.tryParse(bill.amount ?? '') ?? 0)
+                        .toFormattedCurrency(),
                   ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: Color(0xffEEF2FF),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Center(
-                            child: SvgPicture.asset(
-                              "assets/images/icons/filter_data_icons/Bill_icon.svg",
-                              width: 22,
-                              height: 22,
+                  child: Container(
+                    margin: EdgeInsets.only(bottom: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.03),
+                          blurRadius: 12,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: Color(0xffEEF2FF),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Center(
+                              child: SvgPicture.asset(
+                                "assets/images/icons/filter_data_icons/Bill_icon.svg",
+                                width: 22,
+                                height: 22,
+                              ),
                             ),
                           ),
-                        ),
-                        SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Padding(
-                                padding: EdgeInsets.only(right: 32.0),
-                                child: TextScroll(
-                                  "${bill.lgrName ?? ''}    ".replaceAll(
-                                    "u0026",
-                                    "&",
+                          SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: EdgeInsets.only(right: 32.0),
+                                  child: TextScroll(
+                                    "${bill.lgrName ?? ''}    ".replaceAll(
+                                      "u0026",
+                                      "&",
+                                    ),
+                                    style: appTextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w400,
+                                      color: Colors.black,
+                                      height: 1.4,
+                                    ),
+                                    mode: TextScrollMode.endless,
+                                    velocity: Velocity(
+                                      pixelsPerSecond: Offset(30, 0),
+                                    ),
+                                    delayBefore: Duration(milliseconds: 500),
+                                    pauseBetween: Duration(milliseconds: 1000),
+                                    textAlign: TextAlign.left,
                                   ),
-                                  style: GoogleFonts.inter(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w400,
-                                    color: Colors.black,
-                                    height: 1.4,
-                                  ),
-                                  mode: TextScrollMode.endless,
-                                  velocity: Velocity(
-                                    pixelsPerSecond: Offset(30, 0),
-                                  ),
-                                  delayBefore: Duration(milliseconds: 500),
-                                  pauseBetween: Duration(milliseconds: 1000),
-                                  textAlign: TextAlign.left,
                                 ),
-                              ),
-                              SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${bill.date ?? ''} | ${bill.voucherNo ?? ''}',
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                      style: GoogleFonts.inter(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w400,
-                                        color: Color(0xff9E9E9E),
+                                SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${bill.date ?? ''} | ${bill.voucherNo ?? ''}',
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                        style: appTextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w400,
+                                          color: Color(0xff9E9E9E),
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(width: 12),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '₹ ${paymentController.formatWithCommas(bill.amount.toString())}',
+                                      textAlign: TextAlign.right,
+                                      style: appTextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.black,
                                         height: 1.4,
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Dr',
+                                      textAlign: TextAlign.right,
+                                      style: appTextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.black,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(height: 10),
+                              InkWell(
+                                onTap: () {
+                                  if (bill.rptPath != null &&
+                                      bill.rptPath!.isNotEmpty) {
+                                    AppToast.show('Bill PDF opens here');
+                                  } else {
+                                    Get.snackbar(
+                                      "Error",
+                                      "PDF path not available",
+                                    );
+                                  }
+                                },
+                                child: Row(
+                                  children: [
+                                    Text(
+                                      "View PDF",
+                                      style: appTextStyle(
+                                        color: Color(0xffBB0808),
+                                        fontWeight: FontWeight.w400,
+                                        fontSize: 14,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                    SizedBox(width: 4),
+                                    Icon(
+                                      Icons.picture_as_pdf,
+                                      color: Color(0xffBB0808),
+                                      size: 20,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
-                        ),
-                        SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    '₹ ${paymentController.formatWithCommas(bill.amount.toString())}',
-                                    textAlign: TextAlign.right,
-                                    style: GoogleFonts.inter(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.black,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Dr',
-                                    textAlign: TextAlign.right,
-                                    style: GoogleFonts.inter(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.black,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(height: 10),
-                            InkWell(
-                              onTap: () {
-                                if (bill.rptPath != null &&
-                                    bill.rptPath!.isNotEmpty) {
-                                  AppToast.show('Bill PDF opens here');
-                                } else {
-                                  Get.snackbar(
-                                    "Error",
-                                    "PDF path not available",
-                                  );
-                                }
-                              },
-                              child: Row(
-                                children: [
-                                  Text(
-                                    "View PDF",
-                                    style: GoogleFonts.inter(
-                                      color: Color(0xffBB0808),
-                                      fontWeight: FontWeight.w400,
-                                      fontSize: 14,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                  SizedBox(width: 4),
-                                  Icon(
-                                    Icons.picture_as_pdf,
-                                    color: Color(0xffBB0808),
-                                    size: 20,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -1320,7 +1339,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                                 padding: EdgeInsets.only(right: 32.0),
                                 child: TextScroll(
                                   "${item.lgrName}    ",
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w400,
                                     color: Colors.black,
@@ -1340,7 +1359,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                               children: [
                                 Text(
                                   '₹ ${paymentController.formatWithCommas(item.amount.toString())}',
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w400,
                                     color: Color(0xffBB0808),
@@ -1350,7 +1369,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                                 SizedBox(width: 4),
                                 Text(
                                   'Dr',
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w400,
                                     color: Color(0xffBB0808),
@@ -1469,7 +1488,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                     Expanded(
                       child: Text(
                         item.voucherTypeName.toString(),
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -1482,7 +1501,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                       children: [
                         Text(
                           '₹ ${paymentController.formatWithCommas(item.amount.toString())}',
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1492,7 +1511,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                         SizedBox(width: 4),
                         Text(
                           'Dr',
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1595,7 +1614,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                     Expanded(
                       child: Text(
                         item.lgrGrpName.toString(),
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -1608,7 +1627,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                       children: [
                         Text(
                           '₹ ${paymentController.formatWithCommas(item.amount.toString())}',
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1618,7 +1637,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                         SizedBox(width: 4),
                         Text(
                           'Dr',
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1793,7 +1812,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                     Expanded(
                       child: Text(
                         item['month'],
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -1807,7 +1826,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                         Text(
                           '₹ ${paymentController.formatWithCommas(item['total'].toStringAsFixed(2))}',
                           textAlign: TextAlign.right,
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1818,7 +1837,7 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                         Text(
                           'Dr',
                           textAlign: TextAlign.right,
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),

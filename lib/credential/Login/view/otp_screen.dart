@@ -23,7 +23,7 @@ class OtpScreen extends StatelessWidget {
     final b = AppBrand.of(context);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: kStatusBarDark,
+      value: b.isDark ? kStatusBarLight : kStatusBarDark,
       child: Scaffold(
         backgroundColor: b.tint(0.10),
         body: SafeArea(
@@ -303,7 +303,7 @@ class _Keypad extends StatelessWidget {
       button: true,
       label: isDel ? 'Delete digit' : k,
       child: Material(
-        color: Colors.white.withValues(alpha: 0.7),
+        color: b.isDark ? b.surface : Colors.white.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),

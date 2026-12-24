@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // sales_order_detail_screen.dart — the Denim app's Sales Order screen (colours follow the theme, static data).
 
+import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
@@ -9,11 +10,11 @@ import 'package:flutter/services.dart';
 import 'package:text_scroll/text_scroll.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import 'package:erp_app/sales_order/repository/sales_order_register_repository.dart';
 import 'package:erp_app/sales_order/viewmodel/sales_order_register_viewmodel.dart';
 import 'package:erp_app/bill_detail/view/bill_detail_screen.dart';
 import 'package:erp_app/common/widget/skeleton_widget.dart';
 import 'package:erp_app/common/utils/date_extension.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:erp_app/common/widget/common_date_filter_sheet.dart';
 import 'package:erp_app/common/widget/pagination_bar.dart';
@@ -24,12 +25,19 @@ class SalesOrderDetailScreen extends StatefulWidget {
   final Color themeColor;
   final DateTimeRange? initialDateRange;
 
+  /// Purchase orders use this screen too.
+  final bool purchase;
+
+  /// The viewmodel's tag, so the two kinds of order never share data.
+  static const purchaseTag = 'purchaseOrder';
+
   const SalesOrderDetailScreen({
     super.key,
     required this.title,
     required this.totalValue,
     required this.themeColor,
     this.initialDateRange,
+    this.purchase = false,
   });
 
   @override
@@ -57,22 +65,20 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
   Worker? _stockGroupPageWorker;
   Worker? _stockGroupPageSizeWorker;
 
-  final SalesOrderRegisterViewModel salesOrderController = Get.put(
-    SalesOrderRegisterViewModel(),
+  late final SalesOrderRegisterViewModel salesOrderController = Get.put(
+    SalesOrderRegisterViewModel(
+      repository: widget.purchase
+          ? SalesOrderRegisterRepository.purchase()
+          : null,
+    ),
+    tag: widget.purchase ? SalesOrderDetailScreen.purchaseTag : null,
   );
   // When true, Ledger tab was opened by a VT/LgrGrp drill-down — skip auto-reset.
   bool _skipLgrFetch = false;
 
-  final List<String> tabs = [
-    'Month',
-    'Bill',
-    'Ledger',
-    'Stock Item',
-    'Voucher Type',
-    'Ledger Group',
-    'Stock Group',
-    'Stock Category',
-  ];
+  // The server has no source for voucher type, ledger group, stock group or
+  // stock category of orders, so those tabs are not shown.
+  final List<String> tabs = ['Month', 'Bill', 'Ledger', 'Stock Item'];
 
   @override
   void initState() {
@@ -350,10 +356,6 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                     _buildBillList(),
                     _buildLedgerList(),
                     _buildStockItemList(),
-                    _buildVTList(),
-                    _buildLedgerGroupList(),
-                    _buildStockGroupList(),
-                    _buildStockCategoryList(),
                   ],
                 ),
               ),
@@ -556,7 +558,9 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                         ),
                       ),
                       Text(
-                        'Track your Sales Orders',
+                        widget.purchase
+                            ? 'Track your Purchase Orders'
+                            : 'Track your Sales Orders',
                         style: appTextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
@@ -925,6 +929,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
         controller: _tabScrollController,
         padding: EdgeInsets.symmetric(horizontal: 16),
         scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
         itemCount: tabs.length,
         itemBuilder: (context, index) {
           bool isSelected = selectedTab == index;
@@ -1106,7 +1111,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                     Expanded(
                       child: Text(
                         item.month,
-                        style: GoogleFonts.inter(
+                        style: appTextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w400,
                           color: Colors.black,
@@ -1120,7 +1125,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                         Text(
                           '₹ ${salesOrderController.formatWithCommas(isNet ? item.grandTotalAmt : item.amount)}',
                           textAlign: TextAlign.right,
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1131,7 +1136,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                         Text(
                           'Cr',
                           textAlign: TextAlign.right,
-                          style: GoogleFonts.inter(
+                          style: appTextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w400,
                             color: Color(0xffBB0808),
@@ -1178,6 +1183,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
               margin: EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
                 child: Row(
                   children: List.generate(
                     salesOrderController.selectedLgrNames.length,
@@ -1236,13 +1242,15 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                 final bill = data[index];
                 return InkWell(
                   onTap: () {
-                    Get.to(
+                    toLight(
                       () => BillDetailScreen(
                         billNo: bill.voucherNo,
                         partyName:
                             "${bill.lgrName.replaceAll("u0026", "&")}    ",
                         date: bill.formattedDate,
-                        voucherType: 'Sales Order',
+                        voucherType: widget.purchase
+                            ? 'Purchase Order'
+                            : 'Sales Order',
                         netAmount: salesOrderController.formatWithCommas(
                           isNet ? bill.netAmt : bill.taxableValue,
                         ),
@@ -1255,7 +1263,9 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                           salesOrderController.selectedDateRange.value.end,
                         ),
                         userId: PrefConfig.userId,
-                        regType: 'SalesOrder',
+                        regType: widget.purchase
+                            ? 'PurchaseOrder'
+                            : 'SalesOrder',
                         rptPath: bill.rptPath,
                       ),
                     );
@@ -1294,7 +1304,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                                 padding: EdgeInsets.only(right: 32.0),
                                 child: TextScroll(
                                   "${bill.lgrName.replaceAll("u0026", "&")}    ",
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w400,
                                     color: Colors.black,
@@ -1312,7 +1322,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                               SizedBox(height: 4),
                               Text(
                                 '${bill.formattedDate} | ${bill.voucherNo}',
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w400,
                                   color: Color(0xff9E9E9E),
@@ -1332,7 +1342,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                                 Text(
                                   '₹ ${salesOrderController.formatWithCommas(isNet ? bill.netAmt : bill.taxableValue)}',
                                   textAlign: TextAlign.right,
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w600,
                                     color: Colors.black,
@@ -1343,7 +1353,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                                 Text(
                                   'Cr',
                                   textAlign: TextAlign.right,
-                                  style: GoogleFonts.inter(
+                                  style: appTextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                     color: Colors.black,
@@ -1388,7 +1398,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                                 children: [
                                   Text(
                                     "View PDF",
-                                    style: GoogleFonts.inter(
+                                    style: appTextStyle(
                                       color: Color(0xffBB0808),
                                       fontWeight: FontWeight.w400,
                                       fontSize: 14,
@@ -1611,7 +1621,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                           Expanded(
                             child: Text(
                               item.lgrName.replaceAll("u0026", "&"),
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w400,
                                 color: Colors.black,
@@ -1707,7 +1717,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                                 ),
                                 delayBefore: Duration(milliseconds: 1000),
                                 pauseBetween: Duration(milliseconds: 2000),
-                                style: GoogleFonts.inter(
+                                style: appTextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w400,
                                   color: Colors.black,
@@ -1718,7 +1728,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                             SizedBox(height: 4),
                             Text(
                               '${item.formattedQuantity} ${item.umSymbol}',
-                              style: GoogleFonts.inter(
+                              style: appTextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w400,
                                 color: Color(0xff9E9E9E),
@@ -1751,344 +1761,6 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
     });
   }
 
-  Widget _buildVTList() {
-    return Obx(() {
-      if (salesOrderController.isVTLoading.value) {
-        return SkeletonListView(count: 8, itemBuilder: SkeletonListItem.new);
-      }
-      if (salesOrderController.filteredVTData.isEmpty) {
-        return _buildEmptyState(
-          Icons.confirmation_number_rounded,
-          'No voucher type data found',
-        );
-      }
-      final data = salesOrderController.filteredVTData;
-      return ListView.builder(
-        padding: EdgeInsets.all(16),
-        itemCount: data.length,
-        itemBuilder: (context, index) {
-          final item = data[index];
-          return InkWell(
-            onTap: () {
-              salesOrderController.fetchLgrData(
-                voucherTypeId: item.voucherTypeId,
-                voucherTypeName: item.voucherTypeName,
-              );
-              _skipLgrFetch = true;
-              _tabController.animateTo(2);
-            },
-            child: Container(
-              margin: EdgeInsets.only(bottom: 6),
-              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: Color(0xFFF5F5FF),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Center(
-                      child: SvgPicture.asset(
-                        "assets/images/icons/filter_data_icons/vouchertype.svg",
-                        width: 22,
-                        height: 22,
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      item.voucherTypeName,
-                      style: GoogleFonts.inter(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w400,
-                        color: Colors.black,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                  _buildAmountColumn(isNet ? item.netAmt : item.taxableValue),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    });
-  }
-
-  Widget _buildLedgerGroupList() {
-    return Obx(() {
-      if (salesOrderController.isLgrGrpLoading.value) {
-        return SkeletonListView(count: 8, itemBuilder: SkeletonListItem.new);
-      }
-      if (salesOrderController.filteredLgrGrpData.isEmpty) {
-        return _buildEmptyState(
-          Icons.group_work_rounded,
-          'No ledger group data found',
-        );
-      }
-      final data = salesOrderController.filteredLgrGrpData;
-      return ListView.builder(
-        padding: EdgeInsets.all(16),
-        itemCount: data.length,
-        itemBuilder: (context, index) {
-          final item = data[index];
-          return InkWell(
-            onTap: () {
-              salesOrderController.fetchLgrData(
-                lgrGrpId: item.lgrGrpID,
-                lgrGrpName: item.lgrGrpName,
-              );
-              _skipLgrFetch = true;
-              _tabController.animateTo(2);
-            },
-            child: Container(
-              margin: EdgeInsets.only(bottom: 6),
-              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: Color(0xFFF5F5FF),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Center(
-                      child: SvgPicture.asset(
-                        "assets/images/icons/filter_data_icons/ledgergroup.svg",
-                        width: 22,
-                        height: 22,
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 14),
-                  Expanded(
-                    child: SizedBox(
-                      height: 24,
-                      child: TextScroll(
-                        "${item.lgrGrpName}    ",
-                        style: GoogleFonts.inter(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w400,
-                          color: Colors.black,
-                        ),
-                        mode: TextScrollMode.endless,
-                        velocity: Velocity(pixelsPerSecond: Offset(30, 0)),
-                        delayBefore: Duration(milliseconds: 500),
-                        pauseBetween: Duration(milliseconds: 1000),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 14),
-                  _buildAmountColumn(isNet ? item.netAmt : item.taxableValue),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    });
-  }
-
-  Widget _buildStockGroupList() {
-    return Obx(() {
-      if (salesOrderController.isStockGrpLoading.value) {
-        return SkeletonListView(count: 8, itemBuilder: SkeletonListItem.new);
-      }
-      if (salesOrderController.filteredStockGrpData.isEmpty) {
-        return _buildEmptyState(
-          Icons.category_rounded,
-          'No stock group data found',
-        );
-      }
-      final data = salesOrderController.stockGroupPagedItems;
-      return Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              controller: _stockGroupScrollController,
-              padding: EdgeInsets.all(16),
-              itemCount: data.length,
-              itemBuilder: (context, index) {
-                final item = data[index];
-                return Container(
-                  margin: EdgeInsets.only(bottom: 6),
-                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: Color(0xFFF5F5FF),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Center(
-                          child: SvgPicture.asset(
-                            "assets/images/icons/filter_data_icons/stockgroup.svg",
-                            width: 22,
-                            height: 22,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              height: 24,
-                              child: TextScroll(
-                                "${item.subGroup}    ",
-                                style: GoogleFonts.inter(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w400,
-                                  color: Colors.black,
-                                ),
-                                mode: TextScrollMode.endless,
-                                velocity: Velocity(
-                                  pixelsPerSecond: Offset(30, 0),
-                                ),
-                                delayBefore: Duration(milliseconds: 500),
-                                pauseBetween: Duration(milliseconds: 1000),
-                              ),
-                            ),
-                            SizedBox(height: 4),
-                            Text(
-                              '${item.formattedQuantity} ${item.umSymbol}',
-                              style: GoogleFonts.inter(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w400,
-                                color: Color(0xff9E9E9E),
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(width: 14),
-                      _buildAmountColumn(
-                        isNet ? item.netAmt : item.taxableValue,
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-          PaginationBar(
-            currentPage: salesOrderController.stockGroupCurrentPage.value,
-            totalPages: salesOrderController.stockGroupTotalPages.value,
-            pageSize: salesOrderController.stockGroupPageSize.value,
-            totalRecords: salesOrderController.filteredStockGrpData.length,
-            onPageChanged: salesOrderController.goToStockGroupPage,
-            onPageSizeChanged: salesOrderController.setStockGroupPageSize,
-          ),
-        ],
-      );
-    });
-  }
-
-  Widget _buildStockCategoryList() {
-    return Obx(() {
-      if (salesOrderController.isStockCatLoading.value) {
-        return SkeletonListView(count: 8, itemBuilder: SkeletonListItem.new);
-      }
-      if (salesOrderController.filteredStockCatData.isEmpty) {
-        return _buildEmptyState(
-          Icons.style_rounded,
-          'No stock category data found',
-        );
-      }
-      final data = salesOrderController.filteredStockCatData;
-      return ListView.builder(
-        padding: EdgeInsets.all(16),
-        itemCount: data.length,
-        itemBuilder: (context, index) {
-          final item = data[index];
-          return Container(
-            margin: EdgeInsets.only(bottom: 6),
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: Color(0xFFF5F5FF),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Center(
-                    child: SvgPicture.asset(
-                      "assets/images/icons/filter_data_icons/stockcategory.svg",
-                      width: 22,
-                      height: 22,
-                    ),
-                  ),
-                ),
-                SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        height: 24,
-                        child: TextScroll(
-                          "${item.mainGroup}    ",
-                          style: GoogleFonts.inter(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w400,
-                            color: Colors.black,
-                          ),
-                          mode: TextScrollMode.endless,
-                          velocity: Velocity(pixelsPerSecond: Offset(30, 0)),
-                          delayBefore: Duration(milliseconds: 500),
-                          pauseBetween: Duration(milliseconds: 1000),
-                        ),
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        '${item.formattedQuantity} ${item.umSymbol}',
-                        style: GoogleFonts.inter(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w400,
-                          color: Color(0xff9E9E9E),
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(width: 14),
-                _buildAmountColumn(isNet ? item.netAmt : item.taxableValue),
-              ],
-            ),
-          );
-        },
-      );
-    });
-  }
-
   Widget _buildAmountColumn(String amount) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -2098,7 +1770,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
           children: [
             Text(
               '₹ ${salesOrderController.formatWithCommas(amount)}',
-              style: GoogleFonts.inter(
+              style: appTextStyle(
                 fontWeight: FontWeight.w400,
                 fontSize: 17,
                 color: Color(0xffBB0808),
@@ -2108,7 +1780,7 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
             SizedBox(width: 4),
             Text(
               'Cr',
-              style: GoogleFonts.inter(
+              style: appTextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
                 color: Color(0xffBB0808),

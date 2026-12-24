@@ -3,7 +3,6 @@
 // text area, qty stepper, dashed "Add first item", option picker sheet, totals card,
 // key/value card and the big icon used on result screens.
 
-import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
@@ -29,7 +28,7 @@ class FieldLabel extends StatelessWidget {
             if (required)
               TextSpan(
                 text: ' *',
-                style: b.font(size: 12, color: AppColors.amountDr),
+                style: b.font(size: 12, color: b.amountDr),
               ),
           ],
         ),
@@ -58,12 +57,9 @@ class ReadOnlyBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = AppBrand.of(context);
-    final style = b.font(
-      size: icon != null ? 14 : 15,
-      color: AppColors.chipText,
-    );
+    final style = b.font(size: icon != null ? 14 : 15, color: b.chipText);
     final box = BoxDecoration(
-      color: AppColors.fieldFill,
+      color: b.fieldFill,
       borderRadius: BorderRadius.circular(12),
     );
     if (scrollable) {
@@ -88,12 +84,7 @@ class ReadOnlyBox extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            AppIcon(
-              icon!,
-              size: 14,
-              color: AppColors.chipText,
-              strokeWidth: 2.2,
-            ),
+            AppIcon(icon!, size: 14, color: b.chipText, strokeWidth: 2.2),
             const SizedBox(width: 6),
           ],
           Flexible(
@@ -131,7 +122,7 @@ class PickerField extends StatelessWidget {
       color: b.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppColors.inputBorder),
+        side: BorderSide(color: b.inputBorder),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
@@ -146,18 +137,11 @@ class PickerField extends StatelessWidget {
                   has ? value! : placeholder,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: b.font(
-                    size: 15,
-                    color: has ? b.text : const Color(0xFF6B7186),
-                  ),
+                  style: b.font(size: 15, color: has ? b.text : b.textMuted),
                 ),
               ),
               const SizedBox(width: 8),
-              const AppIcon(
-                AppIcons.chevronDown,
-                size: 18,
-                color: AppColors.chevron,
-              ),
+              AppIcon(AppIcons.chevronDown, size: 18, color: b.chevron),
             ],
           ),
         ),
@@ -194,14 +178,14 @@ class AppTextArea extends StatelessWidget {
       style: b.font(size: 14),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: b.font(size: 14, color: AppColors.hintText),
+        hintStyle: b.font(size: 14, color: b.hintText),
         filled: true,
         fillColor: b.surface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 12,
         ),
-        enabledBorder: border(AppColors.inputBorder, 1),
+        enabledBorder: border(b.inputBorder, 1),
         focusedBorder: border(b.brand, 2),
       ),
     );
@@ -275,7 +259,7 @@ class DashedAddButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: CustomPaint(
-        painter: _DashedBorder(color: const Color(0xFFC3CBD3)),
+        painter: _DashedBorder(color: b.border),
         child: SizedBox(
           height: 64,
           child: Row(
@@ -364,7 +348,7 @@ Future<int?> showOptionPicker(
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFD5D8E4),
+                  color: b.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -438,8 +422,10 @@ class TotalsCard extends StatelessWidget {
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.only(top: 8),
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: Color(0xFFEEF0F4))),
+            decoration: BoxDecoration(
+              border: Border(
+                top: BorderSide(color: AppBrand.of(context).border),
+              ),
             ),
             child: KeyValueRow(
               label: 'Grand total',

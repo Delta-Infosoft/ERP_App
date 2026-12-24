@@ -1,7 +1,6 @@
 // bottom_nav.dart
 // Bottom navigation: Home · Approvals · Entry · Items · Reports (prototype look).
 
-import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
@@ -83,7 +82,7 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = brand;
-    final color = selected ? b.brand : AppColors.navInactive;
+    final color = selected ? b.brand : b.navInactive;
     return Semantics(
       button: true,
       selected: selected,
@@ -119,7 +118,7 @@ class _NavItem extends StatelessWidget {
                         height: 18,
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         decoration: BoxDecoration(
-                          color: AppColors.badgeBg,
+                          color: b.badgeBg,
                           borderRadius: BorderRadius.circular(9),
                           border: Border.all(color: b.surface, width: 1.5),
                         ),
@@ -129,7 +128,7 @@ class _NavItem extends StatelessWidget {
                           style: b.font(
                             size: 10,
                             weight: FontWeight.w800,
-                            color: AppColors.badge,
+                            color: b.badge,
                             height: 1,
                           ),
                         ),

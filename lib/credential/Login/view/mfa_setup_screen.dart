@@ -89,7 +89,16 @@ class MfaSetupScreen extends StatelessWidget {
       if (!whatsapp && setup != null) ...[
         if (qr != null) ...[
           const SizedBox(height: 14),
-          Center(child: Image.memory(qr, width: 180, height: 180)),
+          Center(
+            // A QR code is read reliably only on white, also in dark mode.
+            child: ColoredBox(
+              color: Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Image.memory(qr, width: 180, height: 180),
+              ),
+            ),
+          ),
         ],
         const SizedBox(height: 14),
         Text(

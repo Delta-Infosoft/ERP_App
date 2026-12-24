@@ -1,407 +1,386 @@
 // receivables_repository.dart
-// Only fetches and parses receivables data.
-// STATIC for now: answers exactly like the Denim API (status / message / result, same keys),
-// so the ported screens work unchanged. Replace the bodies with the API calls later.
+// Fetches live Receivables / Payables data from `reports/run` (`party_outstanding` & `party_dues`)
+// and maps it into the existing CustomerModel / ReceivablesModel shapes so the UI stays unchanged.
 
+import 'package:erp_app/CONSTANT/API_URL.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/receivables/model/customer_model.dart';
 import 'package:erp_app/receivables/model/receivables_model.dart';
+import 'package:erp_app/scope/repository/scope_repository.dart';
 
 class ReceivablesRepository {
-  /// Pending bills (RptType Rec). [partyId] limits them to one party.
-  Future<ReceivablesModel> getReceivables({String? partyId}) async {
-    var result = _bills;
-    if (partyId != null && partyId.isNotEmpty) {
-      final name = _parties.firstWhere(
-        (p) => p['LgrId'] == partyId,
-        orElse: () => const {},
-      )['Name'];
-      result = _bills.where((b) => b['Name'] == name).toList();
+  ReceivablesRepository({ApiClient? api}) : _api = api ?? ApiClient();
+
+  final ApiClient _api;
+
+  Future<Map<String, dynamic>> _runReport(
+    String report,
+    Map<String, dynamic> filters,
+  ) async {
+    final scope = await ScopeRepository.ids(_api);
+    return _api.post(
+      ApiUrl.reportsRun,
+      {
+        'companyId': scope.companyId,
+        'fiscalYearId': scope.fiscalYearId,
+        'report': report,
+        'filters': filters,
+      },
+      auth: true,
+      timeout: const Duration(seconds: 60),
+    );
+  }
+
+  static List<Map<String, dynamic>> _columns(Map<String, dynamic> res) => [
+    for (final c in res['columns'] as List? ?? const [])
+      if (c is Map) Map<String, dynamic>.from(c),
+  ];
+
+  static List<Map<String, dynamic>> _rows(Map<String, dynamic> res) => [
+    for (final r in res['rows'] as List? ?? const [])
+      if (r is Map) Map<String, dynamic>.from(r),
+  ];
+
+  static String _pickStr(
+    Map<String, dynamic> row,
+    List<String> keys, [
+    String fallbackKey = '',
+  ]) {
+    for (final k in keys) {
+      final v = row[k]?.toString().trim() ?? '';
+      if (v.isNotEmpty) return v;
     }
-    return ReceivablesModel.fromJson({
-      'status': '200',
-      'message': 'OK',
-      'result': result,
-    });
+    if (fallbackKey.isNotEmpty) {
+      final v = row[fallbackKey]?.toString().trim() ?? '';
+      if (v.isNotEmpty) return v;
+    }
+    return '';
   }
 
-  /// Parties for the dropdown.
-  Future<CustomerModel> getParties() async {
-    return CustomerModel.fromJson({
-      'status': '200',
-      'message': 'OK',
-      'result': _parties,
-    });
+  static double _pickDouble(
+    Map<String, dynamic> row,
+    List<String> keys, {
+    List<Map<String, dynamic>> columns = const [],
+    double fallback = 0.0,
+  }) {
+    for (final k in keys) {
+      final v = double.tryParse(row[k]?.toString().trim() ?? '');
+      if (v != null) return v;
+    }
+    for (final c in columns) {
+      if (c['type'] == 'money' && c['key'] != null) {
+        final v = double.tryParse(
+          row[c['key'].toString()]?.toString().trim() ?? '',
+        );
+        if (v != null) return v;
+      }
+    }
+    return fallback;
   }
 
-  static const List<Map<String, dynamic>> _parties = [
-    {'LgrId': '1', 'Name': 'Aadarsh Exotica'},
-    {'LgrId': '2', 'Name': 'Aaditya Poly Pipes'},
-    {'LgrId': '3', 'Name': 'Aagam Palace'},
-    {'LgrId': '4', 'Name': 'AB Esmer & Co.'},
-    {'LgrId': '5', 'Name': 'Atulbhai Virdiya'},
-    {'LgrId': '6', 'Name': 'G T Traders'},
-    {'LgrId': '7', 'Name': 'Gurukrupa Pump'},
-    {'LgrId': '8', 'Name': 'Krishna Electric Stores'},
-    {'LgrId': '9', 'Name': 'Om Sai Irrigation'},
-    {'LgrId': '10', 'Name': 'Patel Borewell Services'},
-    {'LgrId': '11', 'Name': 'Rajubhai Gamda'},
-    {'LgrId': '12', 'Name': 'Ranchodbhai Karchhadiya'},
-    {'LgrId': '13', 'Name': 'Rimco Thermopack'},
-    {'LgrId': '14', 'Name': 'Shreeji Agro Centre'},
-  ];
+  static String _partyIdFromRow(Map<String, dynamic> row) {
+    final direct = _pickStr(row, const ['partyId', 'ledgerId', 'lgrId', 'id']);
+    if (direct.isNotEmpty) return direct;
+    final open = row['open'];
+    if (open is Map) {
+      final filters = open['filters'];
+      if (filters is Map) {
+        for (final k in const ['partyId', 'ledgerId', 'partyIds']) {
+          final v = filters[k];
+          if (v is List && v.isNotEmpty) return v.first.toString();
+          if (v != null && v.toString().trim().isNotEmpty) {
+            return v.toString().trim();
+          }
+        }
+      }
+    }
+    return '';
+  }
 
-  static const List<Map<String, dynamic>> _bills = [
-    {
-      'Name': 'Aadarsh Exotica',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1005',
-      'InvoiceDate': '10-10-2026 00:00:00',
-      'BillAmount': 244000,
-      'PendingAmt': 244000,
-      'DueOn': '09-11-2026 00:00:00',
-      'DueDays': '22',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Aadarsh Exotica',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1009',
-      'InvoiceDate': '28-11-2026 00:00:00',
-      'BillAmount': 466300,
-      'PendingAmt': 466300,
-      'DueOn': '21-12-2026 00:00:00',
-      'DueDays': '-20',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Aaditya Poly Pipes',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1014',
-      'InvoiceDate': '12-10-2026 00:00:00',
-      'BillAmount': 390400,
-      'PendingAmt': 390400,
-      'DueOn': '27-10-2026 00:00:00',
-      'DueDays': '35',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Aaditya Poly Pipes',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1021',
-      'InvoiceDate': '11-11-2026 00:00:00',
-      'BillAmount': 450100,
-      'PendingAmt': 450100,
-      'DueOn': '26-11-2026 00:00:00',
-      'DueDays': '5',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Aaditya Poly Pipes',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1028',
-      'InvoiceDate': '17-10-2026 00:00:00',
-      'BillAmount': 651900,
-      'PendingAmt': 651900,
-      'DueOn': '01-12-2026 00:00:00',
-      'DueDays': '0',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Aagam Palace',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1039',
-      'InvoiceDate': '17-10-2026 00:00:00',
-      'BillAmount': 371500,
-      'PendingAmt': 371500,
-      'DueOn': '01-12-2026 00:00:00',
-      'DueDays': '0',
-      'UnAppliedAmt': 25000,
-    },
-    {
-      'Name': 'Aagam Palace',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1046',
-      'InvoiceDate': '03-10-2026 00:00:00',
-      'BillAmount': 606600,
-      'PendingAmt': 606600,
-      'DueOn': '18-10-2026 00:00:00',
-      'DueDays': '44',
-      'UnAppliedAmt': 25000,
-    },
-    {
-      'Name': 'Aagam Palace',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1050',
-      'InvoiceDate': '30-08-2026 00:00:00',
-      'BillAmount': 444800,
-      'PendingAmt': 444800,
-      'DueOn': '29-09-2026 00:00:00',
-      'DueDays': '63',
-      'UnAppliedAmt': 25000,
-    },
-    {
-      'Name': 'AB Esmer & Co.',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1061',
-      'InvoiceDate': '15-08-2026 00:00:00',
-      'BillAmount': 261600,
-      'PendingAmt': 261600,
-      'DueOn': '29-09-2026 00:00:00',
-      'DueDays': '63',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'AB Esmer & Co.',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1063',
-      'InvoiceDate': '27-09-2026 00:00:00',
-      'BillAmount': 448400,
-      'PendingAmt': 448400,
-      'DueOn': '27-10-2026 00:00:00',
-      'DueDays': '35',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'AB Esmer & Co.',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1070',
-      'InvoiceDate': '12-10-2026 00:00:00',
-      'BillAmount': 484700,
-      'PendingAmt': 484700,
-      'DueOn': '26-11-2026 00:00:00',
-      'DueDays': '5',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Rajubhai Gamda',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1079',
-      'InvoiceDate': '21-11-2026 00:00:00',
-      'BillAmount': 406600,
-      'PendingAmt': 406600,
-      'DueOn': '21-12-2026 00:00:00',
-      'DueDays': '-20',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Rajubhai Gamda',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1086',
-      'InvoiceDate': '25-04-2026 00:00:00',
-      'BillAmount': 296100,
-      'PendingAmt': 296100,
-      'DueOn': '25-05-2026 00:00:00',
-      'DueDays': '190',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'G T Traders',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1095',
-      'InvoiceDate': '03-10-2026 00:00:00',
-      'BillAmount': 322500,
-      'PendingAmt': 322500,
-      'DueOn': '18-10-2026 00:00:00',
-      'DueDays': '44',
-      'UnAppliedAmt': 25000,
-    },
-    {
-      'Name': 'Gurukrupa Pump',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1101',
-      'InvoiceDate': '24-07-2026 00:00:00',
-      'BillAmount': 316200,
-      'PendingAmt': 316200,
-      'DueOn': '07-09-2026 00:00:00',
-      'DueDays': '85',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Gurukrupa Pump',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1109',
-      'InvoiceDate': '11-11-2026 00:00:00',
-      'BillAmount': 382500,
-      'PendingAmt': 382500,
-      'DueOn': '26-11-2026 00:00:00',
-      'DueDays': '5',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Rimco Thermopack',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1115',
-      'InvoiceDate': '10-10-2026 00:00:00',
-      'BillAmount': 189600,
-      'PendingAmt': 189600,
-      'DueOn': '09-11-2026 00:00:00',
-      'DueDays': '22',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Rimco Thermopack',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1123',
-      'InvoiceDate': '12-10-2026 00:00:00',
-      'BillAmount': 571300,
-      'PendingAmt': 571300,
-      'DueOn': '26-11-2026 00:00:00',
-      'DueDays': '5',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Ranchodbhai Karchhadiya',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1128',
-      'InvoiceDate': '24-07-2026 00:00:00',
-      'BillAmount': 472200,
-      'PendingAmt': 472200,
-      'DueOn': '07-09-2026 00:00:00',
-      'DueDays': '85',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Ranchodbhai Karchhadiya',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1133',
-      'InvoiceDate': '10-05-2026 00:00:00',
-      'BillAmount': 650400,
-      'PendingAmt': 650400,
-      'DueOn': '25-05-2026 00:00:00',
-      'DueDays': '190',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Atulbhai Virdiya',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1145',
-      'InvoiceDate': '11-11-2026 00:00:00',
-      'BillAmount': 526700,
-      'PendingAmt': 526700,
-      'DueOn': '26-11-2026 00:00:00',
-      'DueDays': '5',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Atulbhai Virdiya',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1152',
-      'InvoiceDate': '25-04-2026 00:00:00',
-      'BillAmount': 366000,
-      'PendingAmt': 366000,
-      'DueOn': '25-05-2026 00:00:00',
-      'DueDays': '190',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Shreeji Agro Centre',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1157',
-      'InvoiceDate': '29-07-2026 00:00:00',
-      'BillAmount': 350600,
-      'PendingAmt': 350600,
-      'DueOn': '13-08-2026 00:00:00',
-      'DueDays': '110',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Shreeji Agro Centre',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1161',
-      'InvoiceDate': '20-10-2026 00:00:00',
-      'BillAmount': 280700,
-      'PendingAmt': 280700,
-      'DueOn': '19-11-2026 00:00:00',
-      'DueDays': '12',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Shreeji Agro Centre',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1173',
-      'InvoiceDate': '14-09-2026 00:00:00',
-      'BillAmount': 295700,
-      'PendingAmt': 295700,
-      'DueOn': '29-09-2026 00:00:00',
-      'DueDays': '63',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Om Sai Irrigation',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1176',
-      'InvoiceDate': '21-11-2026 00:00:00',
-      'BillAmount': 398300,
-      'PendingAmt': 398300,
-      'DueOn': '06-12-2026 00:00:00',
-      'DueDays': '-5',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Om Sai Irrigation',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1183',
-      'InvoiceDate': '21-11-2026 00:00:00',
-      'BillAmount': 586600,
-      'PendingAmt': 586600,
-      'DueOn': '21-12-2026 00:00:00',
-      'DueDays': '-20',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Krishna Electric Stores',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1192',
-      'InvoiceDate': '20-08-2026 00:00:00',
-      'BillAmount': 671700,
-      'PendingAmt': 671700,
-      'DueOn': '04-10-2026 00:00:00',
-      'DueDays': '58',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Krishna Electric Stores',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1197',
-      'InvoiceDate': '09-07-2026 00:00:00',
-      'BillAmount': 211900,
-      'PendingAmt': 211900,
-      'DueOn': '24-07-2026 00:00:00',
-      'DueDays': '130',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Krishna Electric Stores',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1208',
-      'InvoiceDate': '25-10-2026 00:00:00',
-      'BillAmount': 288400,
-      'PendingAmt': 288400,
-      'DueOn': '09-11-2026 00:00:00',
-      'DueDays': '22',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Patel Borewell Services',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1212',
-      'InvoiceDate': '04-10-2026 00:00:00',
-      'BillAmount': 171700,
-      'PendingAmt': 171700,
-      'DueOn': '03-11-2026 00:00:00',
-      'DueDays': '28',
-      'UnAppliedAmt': 0,
-    },
-    {
-      'Name': 'Patel Borewell Services',
-      'Type': 'Sales',
-      'InvoiceNo': 'INV/26-27/1219',
-      'InvoiceDate': '20-05-2026 00:00:00',
-      'BillAmount': 480000,
-      'PendingAmt': 480000,
-      'DueOn': '04-07-2026 00:00:00',
-      'DueDays': '150',
-      'UnAppliedAmt': 0,
-    },
-  ];
+  /// Pending bills (`party_outstanding` + `party_dues`) for Receivables.
+  Future<ReceivablesModel> getReceivables({
+    String? partyId,
+    String partyName = '',
+  }) => fetchOutstanding(
+    side: 'receivable',
+    partyId: partyId,
+    partyName: partyName,
+  );
+
+  /// Parties for the Receivables dropdown.
+  Future<CustomerModel> getParties() => fetchParties(side: 'receivable');
+
+  /// Shared by Receivables (`side: 'receivable'`) and Payables (`side: 'payable'`).
+  Future<CustomerModel> fetchParties({required String side}) async {
+    final res = await _runReport('party_outstanding', {'side': side});
+    final cols = _columns(res);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+
+    final parties = <CustomerResult>[];
+    final seen = <String>{};
+    for (final row in _rows(res)) {
+      final name = _pickStr(row, const [
+        'party',
+        'name',
+        'customer',
+        'vendor',
+        'ledger',
+        'label',
+      ], firstKey);
+      if (name.isEmpty) continue;
+      final id = _partyIdFromRow(row);
+      final key = id.isNotEmpty ? id : name;
+      if (!seen.add(key)) continue;
+      parties.add(
+        CustomerResult(
+          lgrId: key,
+          name: name,
+          closingBalance: _pickDouble(row, const [
+            'outstanding',
+            'pending',
+            'balance',
+            'amount',
+          ], columns: cols).toString(),
+        ),
+      );
+    }
+    parties.sort(
+      (a, b) =>
+          (a.name ?? '').toLowerCase().compareTo((b.name ?? '').toLowerCase()),
+    );
+    return CustomerModel(status: '200', message: 'OK', result: parties);
+  }
+
+  /// Shared by Receivables (`side: 'receivable'`) and Payables (`side: 'payable'`).
+  Future<ReceivablesModel> fetchOutstanding({
+    required String side,
+    String? partyId,
+    String partyName = '',
+  }) async {
+    final defaultDocType = side == 'payable' ? 'Purchase' : 'Sales';
+
+    if (partyId != null && partyId.isNotEmpty) {
+      final dues = await _fetchPartyDues(
+        partyId: partyId,
+        partyName: partyName,
+        defaultType: defaultDocType,
+        side: side,
+      );
+      return ReceivablesModel(status: '200', message: 'OK', result: dues);
+    }
+
+    final outRes = await _runReport('party_outstanding', {'side': side});
+    final cols = _columns(outRes);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+
+    // One call for everybody: the report already splits each party into age bands.
+    // A party's bills are fetched only when the party is opened.
+    final results = <ReceivableResult>[];
+    for (final row in _rows(outRes)) {
+      final name = _pickStr(row, const [
+        'party',
+        'name',
+        'customer',
+        'vendor',
+        'ledger',
+        'label',
+      ], firstKey);
+      if (name.isEmpty) continue;
+      final id = _partyIdFromRow(row);
+      // Signed, as the server sends it: an advance stays a minus.
+      final outstanding = _pickDouble(row, const [
+        'outstanding',
+        'pending',
+        'balance',
+        'amount',
+      ], columns: cols);
+
+      ReceivableResult part(double amount, String days) => ReceivableResult(
+        partyId: id,
+        partyName: name,
+        type: defaultDocType,
+        invoiceNo: 'Outstanding',
+        invoiceDate: '',
+        billAmount: amount,
+        pendingAmt: amount,
+        dueOn: '',
+        dueDays: days,
+        unAppliedAmt: 0,
+      );
+
+      // Band column → a day count inside the screen's own age filters.
+      var banded = 0.0;
+      for (final band in _bands.entries) {
+        final amount = double.tryParse(row[band.key]?.toString() ?? '') ?? 0;
+        if (amount == 0) continue;
+        banded += amount;
+        results.add(part(amount, band.value));
+      }
+      // Not yet due, on account and advances: in the total, in no age filter.
+      final rest = outstanding - banded;
+      if (rest.abs() > 0.00005) results.add(part(rest, ''));
+    }
+
+    return ReceivablesModel(status: '200', message: 'OK', result: results);
+  }
+
+  /// The bills can end with an "Advance / on account" line that repeats amounts
+  /// already listed. It is left out only when the rows then add up to the
+  /// server's own balance for the party, and do not with it.
+  static List<Map<String, dynamic>> _withoutRepeat(
+    Map<String, dynamic> res,
+    String side,
+  ) {
+    final rows = _rows(res);
+    final ours = side == 'payable' ? 'We owe them' : 'They owe us';
+    double? balance; // positive on this list's side
+    for (final k in res['kpis'] as List? ?? const []) {
+      if (k is! Map) continue;
+      final label = '${k['label']}'.toLowerCase();
+      final receive = label.startsWith('to receive');
+      if (!receive && !label.startsWith('to pay')) continue;
+      final value = double.tryParse('${k['value']}');
+      if (value != null) {
+        balance = receive == (side != 'payable') ? value : -value;
+      }
+    }
+    if (balance == null) return rows;
+
+    bool adds(List<Map<String, dynamic>> list) {
+      var total = 0.0;
+      for (final r in list) {
+        final direction = r['direction']?.toString() ?? '';
+        final amount = double.tryParse('${r['remaining']}') ?? 0;
+        total += direction.isNotEmpty && direction != ours ? -amount : amount;
+      }
+      return (total - balance!).abs() < 0.01;
+    }
+
+    if (adds(rows)) return rows;
+    final bills = [
+      for (final r in rows)
+        if (r['kind'] != 'Unapplied') r,
+    ];
+    return adds(bills) ? bills : rows;
+  }
+
+  static const Map<String, String> _bands = {
+    'b_le30': '15',
+    'b_le60': '45',
+    'b_le90': '75',
+    'b_le120': '105',
+    'b_gt120': '150',
+    // Some companies split the last band in two.
+    'b_le150': '135',
+    'b_gt150': '180',
+  };
+
+  Future<List<ReceivableResult>> _fetchPartyDues({
+    required String partyId,
+    required String partyName,
+    required String defaultType,
+    required String side,
+  }) async {
+    final res = await _runReport('party_dues', {'partyId': partyId});
+    final cols = _columns(res);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+    final resolvedParty = partyName.isNotEmpty
+        ? partyName
+        : res['subtitle']?.toString().trim() ?? '';
+
+    final bills = <ReceivableResult>[];
+    for (final row in _withoutRepeat(res, side)) {
+      final billNo = _pickStr(row, const [
+        'billNo',
+        'invoiceNo',
+        'number',
+        'voucherNo',
+        'documentNo',
+      ], firstKey);
+      final rowParty = _pickStr(row, const [
+        'party',
+        'name',
+        'customer',
+        'vendor',
+      ]);
+      final billDate = _pickStr(row, const [
+        'docDate',
+        'date',
+        'invoiceDate',
+        'billDate',
+        'postingDate',
+      ]);
+      final dueDate = _pickStr(row, const ['dueDate', 'dueOn']);
+      var dueDays = _pickStr(row, const [
+        'dueDays',
+        'overdueDays',
+        'days',
+        'ageDays',
+      ]);
+      if (dueDays.isEmpty && dueDate.isNotEmpty) {
+        final parsedDue = DateTime.tryParse(dueDate);
+        if (parsedDue != null) {
+          final now = DateTime.now();
+          final today = DateTime(now.year, now.month, now.day);
+          final dueDay = DateTime(
+            parsedDue.year,
+            parsedDue.month,
+            parsedDue.day,
+          );
+          dueDays = today.difference(dueDay).inDays.toString();
+        }
+      }
+      // A bill running the other way (an advance, a return) counts against
+      // this list, so it carries a minus.
+      final direction = row['direction']?.toString() ?? '';
+      final ours = side == 'payable' ? 'We owe them' : 'They owe us';
+      final sign = direction.isNotEmpty && direction != ours ? -1 : 1;
+      final billAmt = _pickDouble(row, const [
+        'original',
+        'billAmount',
+        'amount',
+        'total',
+        'net',
+      ], columns: cols);
+      final pending = _pickDouble(
+        row,
+        const ['remaining', 'pending', 'pendingAmt', 'outstanding', 'balance'],
+        columns: cols,
+        fallback: billAmt,
+      );
+      final unapplied = _pickDouble(row, const [
+        'unapplied',
+        'unAppliedAmt',
+        'onAccount',
+      ]).abs();
+
+      final open = row['open'];
+      final document = open is Map && open['kind'] == 'document' ? open : null;
+
+      bills.add(
+        ReceivableResult(
+          partyId: partyId,
+          partyName: rowParty.isNotEmpty ? rowParty : resolvedParty,
+          type:
+              _pickStr(row, const [
+                'kind',
+                'type',
+                'voucherType',
+              ], '').isNotEmpty
+              ? _pickStr(row, const ['kind', 'type', 'voucherType'])
+              : defaultType,
+          invoiceNo: billNo,
+          invoiceDate: billDate,
+          billAmount: billAmt != 0 ? billAmt : pending,
+          pendingAmt: pending * sign,
+          documentType: document?['documentType']?.toString() ?? '',
+          documentId: document?['documentId']?.toString() ?? '',
+          dueOn: dueDate,
+          dueDays: dueDays,
+          unAppliedAmt: unapplied,
+        ),
+      );
+    }
+    return bills;
+  }
 }

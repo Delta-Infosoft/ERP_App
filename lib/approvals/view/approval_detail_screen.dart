@@ -5,6 +5,10 @@
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/approvals/model/approval_document_model.dart';
+import 'package:erp_app/approvals/model/approval_hub_model.dart';
+import 'package:erp_app/approvals/model/decision_input_model.dart';
+import 'package:erp_app/approvals/view/widget/decision_input_card.dart';
+import 'package:erp_app/approvals/viewmodel/decision_form.dart';
 import 'package:erp_app/approvals/view/widget/approval_doc_card.dart';
 import 'package:erp_app/approvals/view/widget/approval_status_badge.dart';
 import 'package:erp_app/approvals/view/widget/approval_timeline.dart';
@@ -19,29 +23,96 @@ import 'package:erp_app/common/widget/form_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-class ApprovalDetailScreen extends StatelessWidget {
+class ApprovalDetailScreen extends StatefulWidget {
   const ApprovalDetailScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  State<ApprovalDetailScreen> createState() => _ApprovalDetailScreenState();
+}
+
+class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
+  late final String _code;
+  late final String _id;
+  late final ApprovalListViewModel _vm;
+
+  @override
+  void initState() {
+    super.initState();
     final args = (Get.arguments as Map?) ?? const {};
-    final code = args['code']?.toString() ?? 'PO';
-    final id = args['id']?.toString() ?? '';
-    final vm = Get.find<ApprovalListViewModel>(tag: code);
-    final d = DocTypeModel.of(code);
+    _code = args['code']?.toString() ?? 'PO';
+    _id = args['id']?.toString() ?? '';
+    _vm = Get.find<ApprovalListViewModel>(tag: _code);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _vm.loadDetail(_id));
+  }
+
+  /// What the user is typing for the server's `decisionInput`.
+  DecisionForm? _form;
+
+  /// A new answer from the server starts the fields again from its values.
+  DecisionForm? _formFor(DecisionInputModel? input) {
+    if (identical(_form?.input, input)) return _form;
+    final old = _form;
+    if (old != null) {
+      // After this frame, when no field uses the old controllers any more.
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+    return _form = input == null || !input.isKnown ? null : DecisionForm(input);
+  }
+
+  @override
+  void dispose() {
+    _form?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = DocTypeModel.of(_code);
     final b = AppBrand.of(context);
-    final party = code == 'SO' ? 'Customer' : 'Supplier';
+    final party = _code == 'SO' ? 'Customer' : 'Supplier';
 
     return Obx(() {
-      final doc = vm.byId(id);
+      final detail = _vm.detail.value?.request.id == _id
+          ? _vm.detail.value
+          : null;
+      final doc = detail?.request ?? _vm.byId(_id);
       if (doc == null) return Scaffold(backgroundColor: b.background);
-      final canAct = doc.isPending && vm.canApprove;
-      final viewOnly = doc.isPending && !vm.canApprove;
+
+      final lines = detail != null ? detail.lines : doc.lines;
+      final input = detail?.decisionInput;
+      final onWeb = doc.decideOnWeb || (input != null && !input.isKnown);
+      final hasActions = detail != null
+          ? (detail.canApprove || detail.canReject) && doc.isPending && !onWeb
+          : doc.isPending && _vm.canApprove && !onWeb;
+      final canApprove = detail != null ? detail.canApprove : _vm.canApprove;
+      final canReject = detail != null ? detail.canReject : _vm.canApprove;
+      final viewOnly = doc.isPending && !hasActions;
+      final form = hasActions && canApprove ? _formFor(input) : null;
       String money(double v) => d.hasRate ? AmountFormat.inr(v) : '—';
 
       Future<void> reject() async {
         final reason = await showRejectReasonSheet(context, count: 1);
-        if (reason != null) await vm.reject([doc.id], reason);
+        if (reason != null) await _vm.reject([doc.id], reason);
+      }
+
+      Future<void> approve() async {
+        // Without the details it is not known what the server will ask for.
+        if (detail == null && ApprovalTypeModel.mayNeedInput(doc.entityType)) {
+          AppToast.show(
+            _vm.isLoadingDetail.value
+                ? 'Still loading the details'
+                : 'Pull down to load the details first',
+            kind: ToastKind.bad,
+          );
+          return;
+        }
+        if (form == null) return _vm.approve([doc.id]);
+        final built = form.build();
+        if (built.problem.isNotEmpty) {
+          AppToast.show(built.problem, kind: ToastKind.bad);
+          return;
+        }
+        await _vm.approve([doc.id], extra: built.extra);
       }
 
       return Scaffold(
@@ -51,15 +122,16 @@ class ApprovalDetailScreen extends StatelessWidget {
           children: [
             DetailHeader(
               title: doc.no,
-              subtitle: d.name,
+              subtitle: doc.entityLabel.isNotEmpty ? doc.entityLabel : d.name,
               action: SquareIconButton(
                 icon: AppIcons.download,
-                onTap: () => AppToast.show('PDF opens here'),
+                onTap: () => _vm.printDoc(doc.id),
                 tooltip: 'Download PDF',
               ),
             ),
             Expanded(
               child: TabBody(
+                onRefresh: () => _vm.loadDetail(_id),
                 children: [
                   AppCard(
                     child: Column(
@@ -97,97 +169,200 @@ class ApprovalDetailScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Incl. GST · ${ApprovalDocCard.itemsText(doc)}',
+                          lines.isNotEmpty
+                              ? 'Incl. GST · ${lines.length} item${lines.length == 1 ? '' : 's'}'
+                              : (doc.stepLabel.isNotEmpty
+                                    ? doc.stepLabel
+                                    : d.name),
                           style: b.font(size: 12, color: b.textMuted),
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 10),
-                  TwoColumnGrid(
-                    children: [
-                      _Info(k: 'Raised by', v: doc.raisedBy),
-                      _Info(k: 'Date', v: ApprovalDocCard.dateText(doc.date)),
-                      _Info(k: 'Company', v: PrefConfig.companyName),
-                      _Info(
-                        k: 'Your right',
-                        v: vm.canApprove ? 'Approve' : 'View only',
-                      ),
-                    ],
-                  ),
-                  const SectionHeader(title: 'Line items'),
-                  for (final l in doc.lines) ...[
+                  if (detail != null && detail.headerFacts.isNotEmpty)
+                    TwoColumnGrid(
+                      children: [
+                        for (final f in detail.headerFacts)
+                          _Info(k: f.label, v: f.value),
+                      ],
+                    )
+                  else
+                    TwoColumnGrid(
+                      children: [
+                        _Info(
+                          k: 'Raised by',
+                          v: doc.raisedBy.isEmpty ? '—' : doc.raisedBy,
+                        ),
+                        _Info(k: 'Date', v: ApprovalDocCard.dateText(doc.date)),
+                        _Info(k: 'Company', v: PrefConfig.companyName),
+                        _Info(
+                          k: 'Your right',
+                          v: hasActions ? 'Approve' : 'View only',
+                        ),
+                      ],
+                    ),
+                  if (detail != null && detail.changes.isNotEmpty) ...[
+                    const SectionHeader(title: 'Changes'),
                     AppCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Column(
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          for (var i = 0; i < detail.changes.length; i++) ...[
+                            if (i > 0) Divider(height: 16, color: b.border),
+                            Row(
                               children: [
-                                Text(
-                                  l.name,
-                                  style: b.font(
-                                    size: 14,
-                                    weight: FontWeight.w600,
+                                Expanded(
+                                  child: Text(
+                                    detail.changes[i].label,
+                                    style: b.font(size: 13, color: b.textMuted),
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  d.hasRate
-                                      ? '${_qty(l.qty)} ${l.unit} × ${AmountFormat.inr(l.rate)}'
-                                      : '${_qty(l.qty)} ${l.unit}',
-                                  style: b.font(size: 12, color: b.textMuted),
+                                Expanded(
+                                  child: Text(
+                                    '${detail.changes[i].from} → ${detail.changes[i].to}',
+                                    textAlign: TextAlign.right,
+                                    style: b.font(
+                                      size: 13,
+                                      weight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            d.hasRate
-                                ? AmountFormat.inr(l.amount)
-                                : '${_qty(l.qty)} ${l.unit}',
-                            style: b.font(size: 14, weight: FontWeight.w700),
-                          ),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 8),
                   ],
-                  const SizedBox(height: 2),
-                  TotalsCard(
-                    subTotal: money(doc.subTotal),
-                    gst: money(doc.gst),
-                    grandTotal: money(doc.grandTotal),
-                  ),
+                  if (_vm.isLoadingDetail.value && detail == null) ...[
+                    const SizedBox(height: 18),
+                    Center(child: CircularProgressIndicator(color: b.brand)),
+                  ],
+                  if (lines.isNotEmpty) ...[
+                    const SectionHeader(title: 'Line items'),
+                    for (final l in lines) ...[
+                      AppCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l.name,
+                                    style: b.font(
+                                      size: 14,
+                                      weight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    d.hasRate
+                                        ? '${_qty(l.qty)} ${l.unit} × ${AmountFormat.inr(l.rate)}'
+                                        : '${_qty(l.qty)} ${l.unit}',
+                                    style: b.font(size: 12, color: b.textMuted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              d.hasRate
+                                  ? AmountFormat.inr(l.amount)
+                                  : '${_qty(l.qty)} ${l.unit}',
+                              style: b.font(size: 14, weight: FontWeight.w700),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ],
+                  if (detail != null && detail.totalFacts.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    AppCard(
+                      child: Column(
+                        children: [
+                          for (
+                            var i = 0;
+                            i < detail.totalFacts.length;
+                            i++
+                          ) ...[
+                            if (i > 0) const SizedBox(height: 6),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  detail.totalFacts[i].label,
+                                  style: b.font(
+                                    size: detail.totalFacts[i].strong ? 14 : 13,
+                                    weight: detail.totalFacts[i].strong
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
+                                    color: detail.totalFacts[i].strong
+                                        ? b.text
+                                        : b.textMuted,
+                                  ),
+                                ),
+                                Text(
+                                  detail.totalFacts[i].value,
+                                  style: b.font(
+                                    size: detail.totalFacts[i].strong ? 15 : 13,
+                                    weight: detail.totalFacts[i].strong
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ] else if (lines.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    TotalsCard(
+                      subTotal: money(doc.subTotal),
+                      gst: money(doc.gst),
+                      grandTotal: money(doc.grandTotal),
+                    ),
+                  ],
+                  if (form != null) DecisionInputSection(form: form),
                   const SectionHeader(title: 'Approval trail'),
-                  ApprovalTimeline(steps: _trail(doc, vm.canApprove)),
+                  ApprovalTimeline(
+                    steps: detail != null && detail.trail.isNotEmpty
+                        ? _apiTrail(detail.trail)
+                        : _trail(doc, canApprove),
+                  ),
                 ],
               ),
             ),
-            if (canAct)
+            if (hasActions)
               BottomActionBar(
                 children: [
-                  Expanded(
-                    child: ActionButton(
-                      label: 'Reject',
-                      kind: ActionKind.no,
-                      large: true,
-                      onTap: reject,
+                  if (canReject)
+                    Expanded(
+                      child: ActionButton(
+                        label: 'Reject',
+                        kind: ActionKind.no,
+                        large: true,
+                        onTap: reject,
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: ActionButton(
-                      label: 'Approve',
-                      kind: ActionKind.ok,
-                      large: true,
-                      onTap: () => vm.approve([doc.id]),
+                  if (canApprove)
+                    Expanded(
+                      child: ActionButton(
+                        label: 'Approve',
+                        kind: ActionKind.ok,
+                        large: true,
+                        onTap: approve,
+                      ),
                     ),
-                  ),
                 ],
               ),
             if (viewOnly)
@@ -196,7 +371,11 @@ class ApprovalDetailScreen extends StatelessWidget {
                   Expanded(
                     child: Center(
                       child: StatusBadge(
-                        'View only · no Approve right for ${d.code}',
+                        onWeb
+                            ? 'Decide this one on the web'
+                            : (detail != null && detail.reasonIfNot.isNotEmpty)
+                            ? detail.reasonIfNot
+                            : 'View only · no Approve right for ${d.code}',
                       ),
                     ),
                   ),
@@ -211,12 +390,35 @@ class ApprovalDetailScreen extends StatelessWidget {
   static String _qty(double q) =>
       q == q.roundToDouble() ? q.toInt().toString() : q.toString();
 
+  static List<TimelineStep> _apiTrail(List<ApprovalTrailStepModel> trail) {
+    return [
+      for (final t in trail)
+        TimelineStep(
+          title: t.name.isNotEmpty ? t.name : 'Step ${t.stepNo}',
+          sub: [
+            if (t.status.isNotEmpty) t.status,
+            if (t.by.isNotEmpty) 'by ${t.by}',
+            if (t.waitingOn.isNotEmpty && t.by.isEmpty)
+              'waiting on ${t.waitingOn}',
+            if (t.on != null) ApprovalDocCard.dateText(t.on!),
+            if (t.note.isNotEmpty) 'Remark: ${t.note}',
+          ].join(' · '),
+          color: switch (t.status) {
+            'Approved' => const Color(0xFF5CB88E),
+            'Rejected' => const Color(0xFFEE8F8F),
+            'Pending' => const Color(0xFFF2B96E),
+            _ => const Color(0xFF9CA3AF),
+          },
+        ),
+    ];
+  }
+
   static List<TimelineStep> _trail(
     ApprovalDocumentModel doc,
     bool canApprove,
   ) => [
     TimelineStep(
-      title: 'Created by ${doc.raisedBy}',
+      title: 'Created by ${doc.raisedBy.isEmpty ? 'user' : doc.raisedBy}',
       sub:
           '${ApprovalDocCard.dateText(doc.date)} · ${ApprovalDocCard.ageText(doc.date)}',
       color: const Color(0xFF5CB88E),
@@ -232,7 +434,7 @@ class ApprovalDetailScreen extends StatelessWidget {
     else
       TimelineStep(
         title:
-            '${doc.status == ApprovalStatus.approved ? 'Approved' : 'Rejected'} by ${doc.actedBy}',
+            '${doc.status == ApprovalStatus.approved ? 'Approved' : 'Rejected'}${doc.actedBy.isNotEmpty ? ' by ${doc.actedBy}' : ''}',
         sub: doc.remark.isNotEmpty
             ? 'Remark: ${doc.remark}'
             : ApprovalDocCard.dateText(DateTime.now()),

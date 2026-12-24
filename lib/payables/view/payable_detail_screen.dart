@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:text_scroll/text_scroll.dart';
 import 'package:flutter/material.dart';
 import 'package:erp_app/receivables/model/receivables_model.dart';
+import 'package:erp_app/receivables/view/widget/open_bill.dart';
 import 'package:erp_app/common/utils/number_extension.dart';
 import 'package:get/get.dart';
 
@@ -49,8 +50,11 @@ class PayableDetailScreen extends StatelessWidget {
                   : ListView.builder(
                       padding: EdgeInsets.fromLTRB(16, 12, 16, 100),
                       itemCount: invoices.length,
-                      itemBuilder: (context, index) =>
-                          _buildInvoiceCard(invoices[index], index),
+                      itemBuilder: (context, index) => GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => openBill(invoices[index]),
+                        child: _buildInvoiceCard(invoices[index], index),
+                      ),
                     ),
             ),
           ],
@@ -239,7 +243,7 @@ class PayableDetailScreen extends StatelessWidget {
 
   Widget _buildInvoiceCard(ReceivableResult invoice, int index) {
     final int? dueDaysInt = int.tryParse(invoice.dueDays ?? '');
-    final bool isOverdue = dueDaysInt != null && dueDaysInt < 0;
+    final bool isOverdue = dueDaysInt != null && dueDaysInt > 0;
     final bool isDueToday = dueDaysInt == 0;
 
     Color dueBadgeColor;
@@ -253,7 +257,7 @@ class PayableDetailScreen extends StatelessWidget {
       dueLabel = 'Overdue by ${dueDaysInt.abs()} days';
     } else if (dueDaysInt != null) {
       dueBadgeColor = Colors.teal;
-      dueLabel = 'Due in $dueDaysInt days';
+      dueLabel = 'Due in ${dueDaysInt.abs()} days';
     } else {
       dueBadgeColor = Colors.grey;
       dueLabel = 'No due info';

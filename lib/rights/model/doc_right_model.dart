@@ -24,3 +24,34 @@ class DocRightModel {
     rate: json['rate'] == true,
   );
 }
+
+/// The user's rights on one ERP screen (from "start/bootstrap").
+class ScreenRightModel {
+  final String name;
+  final String module;
+  final bool view;
+  final bool create;
+  final bool edit;
+  final bool delete;
+
+  ScreenRightModel({
+    required this.name,
+    required this.module,
+    required this.view,
+    required this.create,
+    required this.edit,
+    required this.delete,
+  });
+
+  factory ScreenRightModel.fromJson(Map<String, dynamic> json) {
+    final rights = json['rights'] is Map ? json['rights'] as Map : const {};
+    return ScreenRightModel(
+      name: json['name']?.toString() ?? '',
+      module: json['module']?.toString() ?? '',
+      view: rights['view'] == true,
+      create: rights['create'] == true,
+      edit: rights['edit'] == true,
+      delete: rights['delete'] == true,
+    );
+  }
+}

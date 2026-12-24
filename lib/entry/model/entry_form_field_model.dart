@@ -1,73 +1,277 @@
 // entry_form_field_model.dart
-// Header fields of an entry form (Supplier, Delivery date, …) and the items that can be added.
+// Dynamic form field, picker record, line, action, and save response models for Entry APIs.
 
-enum EntryFieldType { pick, text }
+enum EntryFieldType {
+  text,
+  multiline,
+  number,
+  qty,
+  money,
+  date,
+  yesno,
+  choice,
+  record,
+}
+
+class EntryChoiceOption {
+  final String value;
+  final String label;
+
+  const EntryChoiceOption({required this.value, required this.label});
+
+  factory EntryChoiceOption.fromJson(dynamic json) {
+    if (json is Map) {
+      final v = json['value']?.toString() ?? '';
+      final l = json['label']?.toString() ?? v;
+      return EntryChoiceOption(value: v, label: l);
+    }
+    final s = json?.toString() ?? '';
+    return EntryChoiceOption(value: s, label: s);
+  }
+}
 
 class EntryFormFieldModel {
   final String key;
   final String label;
   final EntryFieldType type;
   final bool required;
-  final List<String> options; // pick fields
-  final String placeholder; // text fields
+  final dynamic defaultValue;
+  final String help;
+  final String suffix;
+  final List<EntryChoiceOption> options;
+  final String recordKind; // customer | vendor | party | ledger | item | store
+  final bool many;
+  final dynamic min;
+  final dynamic max;
+  final int? maxLength;
+  final String notBefore;
+  final String not;
 
-  EntryFormFieldModel({
+  const EntryFormFieldModel({
     required this.key,
     required this.label,
     required this.type,
     required this.required,
-    required this.options,
-    required this.placeholder,
+    this.defaultValue,
+    this.help = '',
+    this.suffix = '',
+    this.options = const [],
+    this.recordKind = '',
+    this.many = false,
+    this.min,
+    this.max,
+    this.maxLength,
+    this.notBefore = '',
+    this.not = '',
   });
+
+  static EntryFieldType parseType(String? raw) => switch (raw) {
+    'multiline' => EntryFieldType.multiline,
+    'number' => EntryFieldType.number,
+    'qty' => EntryFieldType.qty,
+    'money' => EntryFieldType.money,
+    'date' => EntryFieldType.date,
+    'yesno' => EntryFieldType.yesno,
+    'choice' => EntryFieldType.choice,
+    'record' => EntryFieldType.record,
+    _ => EntryFieldType.text,
+  };
 
   factory EntryFormFieldModel.fromJson(Map<String, dynamic> json) =>
       EntryFormFieldModel(
-        key: json['k']?.toString() ?? '',
-        label: json['l']?.toString() ?? '',
-        type: json['t'] == 'text' ? EntryFieldType.text : EntryFieldType.pick,
-        required: json['req'] == true,
-        options: (json['opts'] as List? ?? const [])
-            .map((e) => e.toString())
-            .toList(),
-        placeholder: json['ph']?.toString() ?? '',
+        key: json['key']?.toString() ?? '',
+        label: json['label']?.toString() ?? '',
+        type: parseType(json['type']?.toString()),
+        required: json['required'] == true,
+        defaultValue: json['default'],
+        help: json['help']?.toString() ?? '',
+        suffix: json['suffix']?.toString() ?? '',
+        options: [
+          for (final o in json['options'] as List? ?? const [])
+            EntryChoiceOption.fromJson(o),
+        ],
+        recordKind: json['recordKind']?.toString() ?? '',
+        many: json['many'] == true,
+        min: json['min'],
+        max: json['max'],
+        maxLength: int.tryParse(json['maxLength']?.toString() ?? ''),
+        notBefore: json['notBefore']?.toString() ?? '',
+        not: json['not']?.toString() ?? '',
       );
 }
 
-/// An item that can be added to an entry, with its unit and list rate.
-class EntryItemModel {
+class EntryLinesSpecModel {
+  final String label;
+  final int min;
+  final String? uniqueBy;
+  final List<EntryFormFieldModel> fields;
+
+  const EntryLinesSpecModel({
+    required this.label,
+    required this.min,
+    this.uniqueBy,
+    required this.fields,
+  });
+
+  factory EntryLinesSpecModel.fromJson(Map<String, dynamic> json) =>
+      EntryLinesSpecModel(
+        label: json['label']?.toString() ?? 'Items',
+        min: int.tryParse(json['min']?.toString() ?? '') ?? 0,
+        uniqueBy: json['uniqueBy']?.toString(),
+        fields: [
+          for (final f in json['fields'] as List? ?? const [])
+            if (f is Map)
+              EntryFormFieldModel.fromJson(Map<String, dynamic>.from(f)),
+        ],
+      );
+}
+
+class EntryActionModel {
+  final String key;
+  final String label;
+  final bool submit;
+  final bool allowed;
+
+  const EntryActionModel({
+    required this.key,
+    required this.label,
+    required this.submit,
+    required this.allowed,
+  });
+
+  factory EntryActionModel.fromJson(Map<String, dynamic> json) =>
+      EntryActionModel(
+        key: json['key']?.toString() ?? '',
+        label: json['label']?.toString() ?? '',
+        submit: json['submit'] == true,
+        allowed: json['allowed'] != false,
+      );
+}
+
+class EntryFormSpecModel {
+  final String documentType;
+  final String title;
+  final List<EntryFormFieldModel> fields;
+  final EntryLinesSpecModel? lines;
+  final List<EntryActionModel> actions;
+  final List<String> notes;
+
+  const EntryFormSpecModel({
+    required this.documentType,
+    required this.title,
+    required this.fields,
+    this.lines,
+    required this.actions,
+    required this.notes,
+  });
+
+  factory EntryFormSpecModel.fromJson(Map<String, dynamic> json) =>
+      EntryFormSpecModel(
+        documentType: json['documentType']?.toString() ?? '',
+        title: json['title']?.toString() ?? '',
+        fields: [
+          for (final f in json['fields'] as List? ?? const [])
+            if (f is Map)
+              EntryFormFieldModel.fromJson(Map<String, dynamic>.from(f)),
+        ],
+        lines: json['lines'] is Map
+            ? EntryLinesSpecModel.fromJson(
+                Map<String, dynamic>.from(json['lines'] as Map),
+              )
+            : null,
+        actions: [
+          for (final a in json['actions'] as List? ?? const [])
+            if (a is Map)
+              EntryActionModel.fromJson(Map<String, dynamic>.from(a)),
+        ],
+        notes: [
+          for (final n in json['notes'] as List? ?? const [])
+            if (n != null && n.toString().trim().isNotEmpty) n.toString(),
+        ],
+      );
+}
+
+/// Record returned by `records/find` (store, item, customer, vendor, party, ledger).
+class EntryRecordModel {
+  final String id;
   final String name;
+  final String code;
+  final String detail;
   final String unit;
-  final double rate;
+  final int decimals;
 
-  EntryItemModel({required this.name, required this.unit, required this.rate});
+  const EntryRecordModel({
+    required this.id,
+    required this.name,
+    this.code = '',
+    this.detail = '',
+    this.unit = '',
+    this.decimals = 2,
+  });
 
-  factory EntryItemModel.fromJson(Map<String, dynamic> json) => EntryItemModel(
-    name: json['name']?.toString() ?? '',
-    unit: json['unit']?.toString() ?? '',
-    rate: double.tryParse(json['rate']?.toString() ?? '') ?? 0,
+  factory EntryRecordModel.fromJson(Map<String, dynamic> json) =>
+      EntryRecordModel(
+        id: json['id']?.toString() ?? '',
+        name: json['name']?.toString() ?? '',
+        code: json['code']?.toString() ?? '',
+        detail: json['detail']?.toString() ?? '',
+        unit: json['unit']?.toString() ?? '',
+        decimals: int.tryParse(json['decimals']?.toString() ?? '') ?? 2,
+      );
+}
+
+/// One line row on the dynamic entry form.
+class EntryLineRowModel {
+  final Map<String, dynamic> values;
+  final Map<String, EntryRecordModel> selectedRecords;
+
+  const EntryLineRowModel({
+    required this.values,
+    this.selectedRecords = const {},
+  });
+
+  EntryLineRowModel copyWith({
+    Map<String, dynamic>? values,
+    Map<String, EntryRecordModel>? selectedRecords,
+  }) => EntryLineRowModel(
+    values: values ?? Map<String, dynamic>.from(this.values),
+    selectedRecords:
+        selectedRecords ??
+        Map<String, EntryRecordModel>.from(this.selectedRecords),
   );
 }
 
-/// One line on the form being filled in.
-class EntryLineModel {
-  final String name;
-  final String unit;
-  final int qty;
-  final double rate;
+/// Answer of `POST /api/mobile/v1/entry/save`.
+class EntrySaveResponseModel {
+  final String documentType;
+  final String documentId;
+  final String number;
+  final String status;
+  final String approvalStatus;
+  final String waitingOn;
+  final String message;
+  final String warning;
 
-  EntryLineModel({
-    required this.name,
-    required this.unit,
-    required this.qty,
-    required this.rate,
+  const EntrySaveResponseModel({
+    required this.documentType,
+    required this.documentId,
+    required this.number,
+    required this.status,
+    required this.approvalStatus,
+    required this.waitingOn,
+    required this.message,
+    required this.warning,
   });
 
-  double get amount => qty * rate;
-
-  EntryLineModel copyWith({int? qty, double? rate}) => EntryLineModel(
-    name: name,
-    unit: unit,
-    qty: qty ?? this.qty,
-    rate: rate ?? this.rate,
-  );
+  factory EntrySaveResponseModel.fromJson(Map<String, dynamic> json) =>
+      EntrySaveResponseModel(
+        documentType: json['documentType']?.toString() ?? '',
+        documentId: json['documentId']?.toString() ?? '',
+        number: json['number']?.toString() ?? '',
+        status: json['status']?.toString() ?? '',
+        approvalStatus: json['approvalStatus']?.toString() ?? '',
+        waitingOn: json['waitingOn']?.toString() ?? '',
+        message: json['message']?.toString() ?? '',
+        warning: json['warning']?.toString() ?? '',
+      );
 }

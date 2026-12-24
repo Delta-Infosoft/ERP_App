@@ -1,6 +1,8 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // cash_ledger_screen.dart — the Denim app's CashLedgerScreen (colours follow the theme, static data).
 
+import 'package:erp_app/common/utils/number_extension.dart';
+import 'package:erp_app/common/widget/open_document.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/services.dart';
@@ -460,7 +462,15 @@ class _CashLedgerScreenState extends State<CashLedgerScreen> {
     }
 
     return InkWell(
-      onTap: null,
+      onTap: () => openDocument(
+        documentType: tx.documentType,
+        documentId: tx.transactionId,
+        number: tx.transactionNo,
+        party: tx.lgrName,
+        date: tx.transactionDt.split(' ').first,
+        type: tx.transactionTypeName,
+        amount: (drValue > 0 ? drValue : crValue).toFormattedCurrency(),
+      ),
       child: Container(
         margin: EdgeInsets.only(bottom: 6),
         decoration: BoxDecoration(

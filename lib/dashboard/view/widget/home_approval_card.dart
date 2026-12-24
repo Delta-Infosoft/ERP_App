@@ -18,12 +18,18 @@ class HomeApprovalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = AppBrand.of(context);
     final d = DocTypeModel.of(item.code);
+    // The pastel fills are for light mode; dark mode tints the card instead.
+    final soft = b.isDark
+        ? Color.alphaBlend(d.fg.withValues(alpha: 0.18), b.surface)
+        : d.soft;
+    final line = b.isDark ? d.fg.withValues(alpha: 0.45) : d.line;
+    final fg = b.isDark ? Color.lerp(d.fg, Colors.white, 0.45)! : d.fg;
     return SizedBox(
       width: 148,
       child: AppCard(
         onTap: onTap,
-        color: d.soft,
-        borderColor: d.line,
+        color: soft,
+        borderColor: line,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -36,7 +42,7 @@ class HomeApprovalCard extends StatelessWidget {
                   style: b.font(
                     size: 22,
                     weight: FontWeight.w800,
-                    color: d.fg,
+                    color: fg,
                     height: 1.1,
                   ),
                 ),

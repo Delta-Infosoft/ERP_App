@@ -78,6 +78,8 @@ class AppIcons {
   static const creditNote = 'M6 3h9l4 4v14H6zM9 13h6M12 10v6';
   static const debitNote = 'M6 3h9l4 4v14H6zM9 13h6';
   static const plus = 'M12 5v14M5 12h14';
+  static const sliders =
+      'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6';
   static const lock =
       'M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z';
 }

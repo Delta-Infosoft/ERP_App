@@ -1,6 +1,8 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
-// credit_note_register_viewmodel.dart — Denim's CreditNoteRegisterController (static data via the repository).
+// credit_note_register_viewmodel.dart — Denim's CreditNoteRegisterController (live data via the repository).
 
+import 'package:erp_app/common/widget/app_toast.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:flutter/material.dart';
@@ -123,6 +125,16 @@ class CreditNoteRegisterViewModel extends GetxController {
     hasFetched.value = true;
   }
 
+  void _reportError(Object e, StackTrace s, String reason) {
+    if (e is! ApiException) {
+      AppErrorReporter.report(e, s, reason: reason);
+    }
+    AppToast.show(
+      e is ApiException ? e.message : 'Could not load credit notes.',
+      kind: ToastKind.bad,
+    );
+  }
+
   @override
   void onInit() {
     super.onInit();
@@ -136,7 +148,10 @@ class CreditNoteRegisterViewModel extends GetxController {
       _isInitialized = true;
     }
     ever(selectedLgrCodes, (_) {
-      fetchBillData();
+      // Clearing an empty filter must not ask for bills nobody is looking at.
+      if (selectedLgrCodes.isNotEmpty || billData.isNotEmpty) {
+        fetchBillData();
+      }
     });
     ever(billData, (_) {
       updateBillPagedItems(resetPage: true);
@@ -220,7 +235,7 @@ class CreditNoteRegisterViewModel extends GetxController {
       monthData.assignAll(result);
       hasFetched.value = true;
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Error fetching graph data: $e');
+      _reportError(e, s, 'Error fetching graph data: $e');
     } finally {
       isMonthLoading.value = false;
     }
@@ -240,7 +255,7 @@ class CreditNoteRegisterViewModel extends GetxController {
       billData.assignAll(result);
       updateBillPagedItems(resetPage: true);
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Error fetching bill data: $e');
+      _reportError(e, s, 'Error fetching bill data: $e');
     } finally {
       isBillLoading.value = false;
     }
@@ -294,7 +309,7 @@ class CreditNoteRegisterViewModel extends GetxController {
       lgrData.assignAll(result);
       updateLedgerPagedItems(resetPage: true);
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Error fetching ledger data: $e');
+      _reportError(e, s, 'Error fetching ledger data: $e');
     } finally {
       isLgrLoading.value = false;
     }
@@ -322,11 +337,7 @@ class CreditNoteRegisterViewModel extends GetxController {
       );
       lgrGrpData.assignAll(result);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching ledger group data: $e',
-      );
+      _reportError(e, s, 'Error fetching ledger group data: $e');
     } finally {
       isLgrGrpLoading.value = false;
     }
@@ -342,11 +353,7 @@ class CreditNoteRegisterViewModel extends GetxController {
       );
       vtData.assignAll(result);
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching voucher type data: $e',
-      );
+      _reportError(e, s, 'Error fetching voucher type data: $e');
     } finally {
       isVTLoading.value = false;
     }

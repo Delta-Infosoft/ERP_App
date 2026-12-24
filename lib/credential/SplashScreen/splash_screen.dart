@@ -25,8 +25,6 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _checkSessionAndNavigate() async {
-    // Fetch the company theme on every launch (it can change on the website).
-    ThemeViewModel.to.refresh();
     // Renew the token while the logo shows.
     final restoring = SessionViewModel.to.restore();
     // Logo briefly while the bundled fonts load (no font jump on the next screen).
@@ -35,6 +33,9 @@ class _SplashScreenState extends State<SplashScreen> {
       preloadAppFonts(ThemeViewModel.to.theme.value.font.family),
     ]);
     final session = await restoring;
+    // Fetch the company theme on every launch (it can change on the website).
+    // After the token is renewed, so it is not sent with the old one.
+    if (session.signedIn) ThemeViewModel.to.refresh();
     if (!mounted) return;
     Get.offAllNamed(session.signedIn ? AppRoutes.home : AppRoutes.login);
     if (session.message.isNotEmpty) {

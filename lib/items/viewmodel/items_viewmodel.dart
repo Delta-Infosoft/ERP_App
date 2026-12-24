@@ -1,5 +1,6 @@
 // items_viewmodel.dart
 
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
@@ -20,36 +21,54 @@ class ItemsViewModel extends GetxController {
 
   String get listTitle => tab.value == 0 ? 'List' : '${tabs[tab.value]} wise';
 
+  /// What each tab already has, so changing tabs does not ask again.
+  final Map<int, StockList> _loaded = {};
+
   @override
   void onInit() {
     super.onInit();
-    load();
+    _show(0);
   }
 
+  /// Pull down to read the stock again.
   Future<void> load() async {
-    try {
-      summary.value = await _repository.getSummary();
-      await _loadRows();
-    } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Items load failed: $e');
-    } finally {
-      isLoading.value = false;
-    }
+    _loaded.clear();
+    await _show(tab.value);
   }
 
   Future<void> changeTab(int i) async {
     if (i == tab.value) return;
     tab.value = i;
-    await _loadRows();
+    await _show(i);
   }
 
-  Future<void> _loadRows() async {
-    final list = await AppErrorReporter.guard(
-      () => _repository.getList(ItemsView.values[tab.value]),
-      reason: 'Items list',
-      toast: 'Could not load items',
-    );
-    if (list != null) rows.assignAll(list);
+  Future<void> _show(int i) async {
+    final ready = _loaded[i];
+    if (ready != null) {
+      rows.assignAll(ready.rows);
+      isLoading.value = false;
+      return;
+    }
+    rows.clear();
+    isLoading.value = true;
+    try {
+      final stock = await _repository.getStock(ItemsView.values[i]);
+      if (isClosed) return;
+      _loaded[i] = stock;
+      // The cards count items, so they come from the item list only.
+      if (i == 0) summary.value = stock.summary;
+      if (tab.value == i) rows.assignAll(stock.rows);
+    } catch (e, s) {
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: 'Items load failed: $e');
+      }
+      AppToast.show(
+        e is ApiException ? e.message : 'Could not load items',
+        kind: ToastKind.bad,
+      );
+    } finally {
+      if (tab.value == i) isLoading.value = false;
+    }
   }
 
   void search() => AppToast.show('Search opens here');

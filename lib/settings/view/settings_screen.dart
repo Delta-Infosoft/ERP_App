@@ -6,6 +6,7 @@ import 'package:erp_app/common/utils/amount_format.dart';
 import 'package:erp_app/common/widget/outstanding/outstanding_header.dart';
 import 'package:erp_app/common/widget/responsive_center.dart';
 import 'package:erp_app/settings/viewmodel/settings_viewmodel.dart';
+import 'package:erp_app/theme/viewmodel/theme_viewmodel.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -17,7 +18,7 @@ class SettingsScreen extends StatelessWidget {
     final SettingsViewModel vm = Get.put(SettingsViewModel());
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9FAFE),
+      backgroundColor: AppBrand.of(context).background,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -68,6 +69,35 @@ class SettingsScreen extends StatelessWidget {
                           exampleOf: vm.dateExample,
                           onSelected: vm.setDateFormat,
                         ),
+                        const SizedBox(height: 24),
+                        const _SectionHeader(
+                          title: 'Appearance',
+                          icon: Icons.brightness_6_outlined,
+                        ),
+                        const SizedBox(height: 12),
+                        Obx(() {
+                          final themes = ThemeViewModel.to;
+                          String label(ThemeMode m) => switch (m) {
+                            ThemeMode.light => 'Light',
+                            ThemeMode.dark => 'Dark',
+                            ThemeMode.system => 'System',
+                          };
+                          return _ChoiceField(
+                            value: label(themes.mode.value),
+                            example: themes.mode.value == ThemeMode.system
+                                ? '(follows your phone)'
+                                : '',
+                            sheetTitle: 'Select Appearance',
+                            options: const ['System', 'Light', 'Dark'],
+                            exampleOf: (o) =>
+                                o == 'System' ? '(follows your phone)' : '',
+                            onSelected: (o) => themes.setMode(switch (o) {
+                              'Light' => ThemeMode.light,
+                              'Dark' => ThemeMode.dark,
+                              _ => ThemeMode.system,
+                            }),
+                          );
+                        }),
                       ],
                     ),
                   ),
@@ -174,11 +204,7 @@ class _SectionHeader extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: b.font(
-              size: 15,
-              weight: FontWeight.w700,
-              color: const Color(0xFF1E293B),
-            ),
+            style: b.font(size: 15, weight: FontWeight.w700, color: b.text),
           ),
         ),
       ],
@@ -218,7 +244,7 @@ class _ChoiceField extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: b.border),
           ),
           child: Row(
             children: [
@@ -270,7 +296,7 @@ class _ChoiceField extends StatelessWidget {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE0E0E0),
+                    color: b.border,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -280,7 +306,7 @@ class _ChoiceField extends StatelessWidget {
                   style: b.font(
                     size: 18,
                     weight: FontWeight.w700,
-                    color: const Color(0xFF1E293B),
+                    color: b.text,
                   ),
                 ),
                 const SizedBox(height: 8),

@@ -41,8 +41,20 @@ class ItemsScreen extends StatelessWidget {
         Expanded(
           child: Obx(() {
             final s = vm.summary.value;
-            if (vm.isLoading.value || s == null) {
+            if (vm.isLoading.value) {
               return Center(child: CircularProgressIndicator(color: b.brand));
+            }
+            if (s == null) {
+              return TabBody(
+                onRefresh: vm.load,
+                children: [
+                  Text(
+                    'Could not load items. Pull down to try again.',
+                    textAlign: TextAlign.center,
+                    style: b.font(size: 13, color: b.textMuted),
+                  ),
+                ],
+              );
             }
             return TabBody(
               onRefresh: vm.load,
@@ -60,7 +72,9 @@ class ItemsScreen extends StatelessWidget {
                     ),
                     _StatCard(
                       label: 'Total qty',
-                      value: '${(s.totalQty / 1000).toStringAsFixed(1)}K',
+                      value: s.totalQty.abs() < 1000
+                          ? s.totalQty.toStringAsFixed(0)
+                          : '${(s.totalQty / 1000).toStringAsFixed(1)}K',
                       icon: AppIcons.stock,
                       bg: const Color(0xFFE8F1FF),
                       fg: const Color(0xFF1D4ED8),
@@ -182,7 +196,9 @@ class _ItemRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Qty: ${row.qty}',
+                  row.qty.endsWith('item') || row.qty.endsWith('items')
+                      ? row.qty
+                      : 'Qty: ${row.qty}',
                   style: b.font(size: 12, color: b.textMuted),
                 ),
               ],
@@ -191,11 +207,7 @@ class _ItemRow extends StatelessWidget {
           const SizedBox(width: 12),
           Text(
             AmountFormat.inr(row.value),
-            style: b.font(
-              size: 14,
-              weight: FontWeight.w700,
-              color: AppColors.amountCr,
-            ),
+            style: b.font(size: 14, weight: FontWeight.w700, color: b.amountCr),
           ),
         ],
       ),

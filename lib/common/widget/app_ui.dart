@@ -2,7 +2,6 @@
 // Small building blocks shared by the tab screens, as the prototype draws them:
 // tab header, square icon button, segmented tabs, KPI card, status badge, card, icon tile.
 
-import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
 import 'package:erp_app/common/widget/responsive_center.dart';
@@ -169,7 +168,7 @@ class SegmentedTabs extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppColors.segmentBg,
+        color: b.segmentBg,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -303,22 +302,10 @@ class StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = AppBrand.of(context);
     final (Color bg, Color fg, Color? border) = switch (kind) {
-      BadgeKind.ok => (
-        AppColors.badgeOkBg,
-        AppColors.badgeOkText,
-        AppColors.badgeOkBorder,
-      ),
-      BadgeKind.no => (
-        AppColors.badgeNoBg,
-        AppColors.badgeNoText,
-        AppColors.badgeNoBorder,
-      ),
-      BadgeKind.wait => (
-        AppColors.badgeWaitBg,
-        AppColors.badgeWaitText,
-        AppColors.badgeWaitBorder,
-      ),
-      BadgeKind.mute => (AppColors.badgeMuteBg, AppColors.badgeMuteText, null),
+      BadgeKind.ok => (b.badgeOkBg, b.badgeOkText, b.badgeOkBorder),
+      BadgeKind.no => (b.badgeNoBg, b.badgeNoText, b.badgeNoBorder),
+      BadgeKind.wait => (b.badgeWaitBg, b.badgeWaitText, b.badgeWaitBorder),
+      BadgeKind.mute => (b.badgeMuteBg, b.badgeMuteText, null),
       BadgeKind.info => (
         b.tint(0.10),
         Color.lerp(b.brand, Colors.black, 0.3)!,
@@ -401,7 +388,7 @@ class KpiLabel extends StatelessWidget {
     style: AppBrand.of(context).font(
       size: 10.5,
       weight: FontWeight.w700,
-      color: AppColors.labelText,
+      color: AppBrand.of(context).labelText,
       letterSpacing: 0.5,
     ),
   );
@@ -566,7 +553,7 @@ class SmallTile extends StatelessWidget {
                         ? b.font(
                             size: 11,
                             weight: FontWeight.w600,
-                            color: AppColors.chipText,
+                            color: b.chipText,
                           )
                         : b.font(
                             size: 11,
@@ -602,16 +589,16 @@ class SmallTile extends StatelessWidget {
               width: 20,
               height: 20,
               decoration: BoxDecoration(
-                color: AppColors.badgeMuteBg,
+                color: b.badgeMuteBg,
                 borderRadius: BorderRadius.circular(10),
               ),
               alignment: Alignment.center,
               child: Semantics(
                 label: 'Locked',
-                child: const AppIcon(
+                child: AppIcon(
                   AppIcons.lock,
                   size: 11,
-                  color: AppColors.badgeMuteText,
+                  color: b.badgeMuteText,
                   strokeWidth: 2.2,
                 ),
               ),
@@ -774,7 +761,7 @@ class ActionButton extends StatelessWidget {
     final b = AppBrand.of(context);
     final (Color bg, Color fg, Color? border) = switch (kind) {
       ActionKind.ok => (b.brand, b.onBrand, null),
-      ActionKind.no => (b.surface, AppColors.amountDr, const Color(0xFFEBA3A3)),
+      ActionKind.no => (b.surface, b.amountDr, const Color(0xFFEBA3A3)),
       ActionKind.soft => (b.tint(0.10), b.brand, null),
     };
     final radius = BorderRadius.circular(large ? 14 : 10);
@@ -878,7 +865,7 @@ class SelectBox extends StatelessWidget {
             color: selected ? b.brand : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: selected ? b.brand : const Color(0xFFC3CBD3),
+              color: selected ? b.brand : b.border,
               width: 1.5,
             ),
           ),
@@ -908,17 +895,17 @@ class NoteCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = AppBrand.of(context);
     return AppCard(
-      color: AppColors.noteBg,
-      borderColor: AppColors.noteBorder,
+      color: b.noteBg,
+      borderColor: b.noteBorder,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppIcon(icon, size: 18, color: AppColors.badgeWaitText),
+          AppIcon(icon, size: 18, color: b.badgeWaitText),
           const SizedBox(width: 10),
           Expanded(
             child: Text.rich(
               TextSpan(
-                style: b.font(size: 13, color: AppColors.noteText),
+                style: b.font(size: 13, color: b.noteText),
                 children: [text],
               ),
             ),

@@ -1,7 +1,6 @@
 // reject_reason_sheet.dart
 // "Reject N documents": a reason is required (quick reasons or typed). Returns the reason, or null.
 
-import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
 import 'package:flutter/material.dart';
@@ -64,7 +63,7 @@ class _RejectSheetState extends State<_RejectSheet> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFD5D8E4),
+                    color: b.border,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -93,14 +92,14 @@ class _RejectSheetState extends State<_RejectSheet> {
                 style: b.font(size: 14),
                 decoration: InputDecoration(
                   hintText: 'e.g. Rate higher than last purchase',
-                  hintStyle: b.font(size: 14, color: AppColors.hintText),
+                  hintStyle: b.font(size: 14, color: b.hintText),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 12,
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: AppColors.inputBorder),
+                    borderSide: BorderSide(color: b.inputBorder),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -120,12 +119,12 @@ class _RejectSheetState extends State<_RejectSheet> {
                         style: b.font(
                           size: 12,
                           weight: FontWeight.w600,
-                          color: AppColors.chipText,
+                          color: b.chipText,
                         ),
                       ),
                       backgroundColor: b.surface,
-                      shape: const StadiumBorder(
-                        side: BorderSide(color: AppColors.chipBorder),
+                      shape: StadiumBorder(
+                        side: BorderSide(color: b.chipBorder),
                       ),
                       onPressed: () => setState(() {
                         _controller.text = q;

@@ -101,17 +101,19 @@ class EntryDeniedScreen extends StatelessWidget {
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 20),
-                    FutureBuilder<List<DocRightModel>>(
-                      future: RightsRepository().getRights(),
+                    FutureBuilder<List<ScreenRightModel>>(
+                      future: RightsRepository().getScreens(),
                       builder: (context, snap) {
+                        // The screen of this document, as the server lists it.
+                        final name = d.name.toLowerCase();
                         final r = snap.data?.firstWhereOrNull(
-                          (x) => x.code == code,
+                          (x) => x.name.toLowerCase().contains(name),
                         );
                         final rights = [
                           ('View', r?.view ?? false),
                           ('Create', r?.create ?? false),
-                          ('Approve', r?.approve ?? false),
-                          ('Edit rate', r?.rate ?? false),
+                          ('Edit', r?.edit ?? false),
+                          ('Delete', r?.delete ?? false),
                         ];
                         return AppCard(
                           child: Column(

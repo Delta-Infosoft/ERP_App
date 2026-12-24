@@ -16,6 +16,10 @@ class PaymentReceiptModel {
   final String? month;
   final String? rptPath;
 
+  /// The voucher behind a bill row, when the server names one.
+  final String documentType;
+  final String documentId;
+
   PaymentReceiptModel({
     this.lgrName,
     this.voucherNo,
@@ -29,6 +33,8 @@ class PaymentReceiptModel {
     this.lgrId,
     this.month,
     this.rptPath,
+    this.documentType = '',
+    this.documentId = '',
   });
 
   factory PaymentReceiptModel.fromJson(Map<String, dynamic> json) {

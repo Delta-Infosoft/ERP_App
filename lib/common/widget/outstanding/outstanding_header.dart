@@ -31,7 +31,7 @@ class OutstandingHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = AppBrand.of(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: b.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Container(
         // Denim: 110 px panel, buttons row 45 px from the top, 25 px below it.
         padding: EdgeInsets.fromLTRB(
@@ -129,7 +129,7 @@ class HeaderSearchField extends StatelessWidget {
         style: b.font(size: 15, weight: FontWeight.w500),
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: b.font(size: 15, color: const Color(0xFF94A3B8)),
+          hintStyle: b.font(size: 15, color: b.textMuted),
           border: InputBorder.none,
           isDense: true,
         ),

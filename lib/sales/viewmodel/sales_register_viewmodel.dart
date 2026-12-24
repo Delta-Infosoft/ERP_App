@@ -1,8 +1,10 @@
 // ignore_for_file: dead_code, dead_null_aware_expression
 // sales_register_viewmodel.dart — Denim's SalesRegisterController (static data via the repository).
 
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -18,7 +20,20 @@ import 'package:erp_app/sales/model/sales_stock_group_model.dart';
 import 'package:erp_app/sales/repository/sales_register_repository.dart';
 
 class SalesRegisterViewModel extends GetxController {
-  final SalesRegisterRepository _repository = SalesRegisterRepository();
+  SalesRegisterViewModel({SalesRegisterRepository? repository})
+    : _repository = repository ?? SalesRegisterRepository();
+
+  final SalesRegisterRepository _repository;
+
+  void _reportError(Object e, StackTrace s, String reason) {
+    if (e is! ApiException) {
+      AppErrorReporter.report(e, s, reason: reason);
+    }
+    AppToast.show(
+      e is ApiException ? e.message : 'Could not load sales data.',
+      kind: ToastKind.bad,
+    );
+  }
 
   var isLoading = true.obs;
   var hasFetched = false.obs;
@@ -301,7 +316,7 @@ class SalesRegisterViewModel extends GetxController {
       hasFetched.value = true;
       isLoading.value = false;
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Error fetching graph data: $e');
+      _reportError(e, s, 'Error fetching graph data: $e');
     } finally {
       isLoading.value = false;
     }
@@ -324,7 +339,7 @@ class SalesRegisterViewModel extends GetxController {
       billData.value = result;
       updateBillPagedItems(resetPage: true);
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Error fetching bill data: $e');
+      _reportError(e, s, 'Error fetching bill data: $e');
     } finally {
       isBillLoading.value = false;
     }
@@ -380,7 +395,7 @@ class SalesRegisterViewModel extends GetxController {
       lgrData.value = result;
       updateLedgerPagedItems(resetPage: true);
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: 'Error fetching ledger data: $e');
+      _reportError(e, s, 'Error fetching ledger data: $e');
     } finally {
       isLgrLoading.value = false;
     }
@@ -411,11 +426,7 @@ class SalesRegisterViewModel extends GetxController {
 
       lgrGrpData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching ledger group data: $e',
-      );
+      _reportError(e, s, 'Error fetching ledger group data: $e');
     } finally {
       isLgrGrpLoading.value = false;
     }
@@ -434,11 +445,7 @@ class SalesRegisterViewModel extends GetxController {
 
       vtData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching voucher type data: $e',
-      );
+      _reportError(e, s, 'Error fetching voucher type data: $e');
     } finally {
       isVTLoading.value = false;
     }
@@ -457,11 +464,7 @@ class SalesRegisterViewModel extends GetxController {
 
       stockItemData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching stock item data: $e',
-      );
+      _reportError(e, s, 'Error fetching stock item data: $e');
     } finally {
       isStockItemLoading.value = false;
     }
@@ -480,11 +483,7 @@ class SalesRegisterViewModel extends GetxController {
 
       stockCategoryData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching stock category data: $e',
-      );
+      _reportError(e, s, 'Error fetching stock category data: $e');
     } finally {
       isStockCategoryLoading.value = false;
     }
@@ -503,11 +502,7 @@ class SalesRegisterViewModel extends GetxController {
 
       stockGroupData.value = result;
     } catch (e, s) {
-      AppErrorReporter.report(
-        e,
-        s,
-        reason: 'Error fetching stock group data: $e',
-      );
+      _reportError(e, s, 'Error fetching stock group data: $e');
     } finally {
       isStockGroupLoading.value = false;
     }

@@ -1,8 +1,10 @@
 // sales_register_repository.dart
-// Same methods as the Denim app's SalesRegisterRepository; STATIC for now: returns the rows the
-// Denim sales API sends (same keys), so the ported Sales screens work unchanged.
-// Replace each body with the API call later.
+// Fetches live Sales tabs from `reports/run` (`sales_analysis`),
+// mapping the responses into the existing Sales models so SalesDetailScreen stays unchanged.
 
+import 'package:erp_app/CONSTANT/API_URL.dart';
+import 'package:erp_app/CONSTANT/api_client.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/sales/model/sales_bill_model.dart';
 import 'package:erp_app/sales/model/sales_lgr_grp_model.dart';
 import 'package:erp_app/sales/model/sales_lgr_model.dart';
@@ -11,14 +13,473 @@ import 'package:erp_app/sales/model/sales_stock_category_model.dart';
 import 'package:erp_app/sales/model/sales_stock_group_model.dart';
 import 'package:erp_app/sales/model/sales_stock_item_model.dart';
 import 'package:erp_app/sales/model/sales_voucher_type_model.dart';
+import 'package:erp_app/scope/repository/scope_repository.dart';
+import 'package:intl/intl.dart';
 
 class SalesRegisterRepository {
+  /// Purchase reads the same report shape, so it passes its own report and
+  /// bill type here.
+  SalesRegisterRepository({
+    ApiClient? api,
+    this.report = 'sales_analysis',
+    this.billType = 'SalesInvoice',
+    this.voucherGroup = 'voucherType',
+    this.partyFilter = true,
+  }) : _api = api ?? ApiClient();
+
+  final ApiClient _api;
+  final String report;
+  final String billType;
+
+  /// What the Voucher Type tab groups by (notes use their numbering series).
+  final String voucherGroup;
+
+  /// False for reports that cannot be asked about one party (receipts and
+  /// payments). Parties are then known, and picked, by name.
+  final bool partyFilter;
+
+  bool get _payable =>
+      const ['PurchaseBill', 'DebitNote', 'CashPayment'].contains(billType);
+
+  static String _toApiDate(String ddMmmYyyy) {
+    final s = ddMmmYyyy.trim();
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}').hasMatch(s)) return s.substring(0, 10);
+    for (final fmt in const ['dd-MMM-yyyy', 'dd-MM-yyyy', 'M/d/yyyy']) {
+      try {
+        final d = DateFormat(fmt).parseStrict(s);
+        return DateFormat('yyyy-MM-dd').format(d);
+      } catch (_) {}
+    }
+    final d = DateTime.tryParse(s);
+    return d != null ? DateFormat('yyyy-MM-dd').format(d) : s;
+  }
+
+  Future<Map<String, dynamic>> _runSalesAnalysis({
+    required String fromDt,
+    required String toDt,
+    required Map<String, dynamic> filters,
+  }) async {
+    final scope = await ScopeRepository.ids(_api);
+    final res = await _api.post(
+      ApiUrl.reportsRun,
+      {
+        'companyId': scope.companyId,
+        'fiscalYearId': scope.fiscalYearId,
+        'report': report,
+        'filters': {
+          'fromDate': _toApiDate(fromDt),
+          'toDate': _toApiDate(toDt),
+          'top': _maxRows,
+          ...filters,
+        },
+      },
+      auth: true,
+      timeout: const Duration(seconds: 60),
+    );
+    // One reply holds a limited number of bills, so a longer list is asked for
+    // again as two halves of the period and joined, newest first as the server
+    // sends it. Grouped totals cannot be joined this way.
+    if (res['truncated'] == true && filters['view'] == 'documents') {
+      final from = DateTime.parse('${_toApiDate(fromDt)}T00:00:00Z');
+      final to = DateTime.parse('${_toApiDate(toDt)}T00:00:00Z');
+      final days = to.difference(from).inDays;
+      if (days >= 1) {
+        String day(DateTime d) => d.toIso8601String().substring(0, 10);
+        final middle = from.add(Duration(days: days ~/ 2));
+        final older = await _runSalesAnalysis(
+          fromDt: day(from),
+          toDt: day(middle),
+          filters: filters,
+        );
+        final newer = await _runSalesAnalysis(
+          fromDt: day(middle.add(const Duration(days: 1))),
+          toDt: day(to),
+          filters: filters,
+        );
+        return {
+          ...res,
+          'rows': [...?newer['rows'] as List?, ...?older['rows'] as List?],
+          'truncated': false,
+        };
+      }
+    }
+    if (res['truncated'] == true) {
+      AppToast.show(
+        'Some rows could not be loaded. '
+        'Choose a shorter period.',
+        kind: ToastKind.bad,
+      );
+    }
+    return res;
+  }
+
+  /// The server sends 25 rows unless asked; this is the most it allows.
+  static const int _maxRows = 500;
+
+  // ── Drill-down by voucher type or ledger group ──
+  // The report cannot filter by either, so the rows are picked here and checked
+  // against the server's own bill count. A list that does not add up is never shown.
+
+  static const _cannotMatch = ApiException(
+    'The bills of this choice could not be matched exactly. Please check on the web.',
+  );
+
+  static String _label(Map<String, dynamic> row) =>
+      _pickStr(row, const ['label', 'name']);
+
+  static int _count(Map<String, dynamic> row) =>
+      int.tryParse(row['count']?.toString() ?? '') ?? 0;
+
+  static String _plain(String text) =>
+      text.toLowerCase().replaceAll(RegExp('[^a-z]'), '');
+
+  static String _partyId(Map<String, dynamic> row) {
+    final id = _pickStr(row, const [
+      'partyId',
+      'customerId',
+      'vendorId',
+      'ledgerId',
+    ]);
+    return id.isNotEmpty
+        ? id
+        : _filterIdFromOpen(row, const [
+            'partyIds',
+            'customerId',
+            'vendorId',
+            'ledgerId',
+          ]);
+  }
+
+  /// The customers / vendors (rows of the party report) under one ledger group.
+  Future<List<Map<String, dynamic>>> _partiesInGroup({
+    required String fromDt,
+    required String toDt,
+    required String group,
+  }) async {
+    final answers = await Future.wait([
+      for (final by in const ['party', 'partyGroup'])
+        _runSalesAnalysis(fromDt: fromDt, toDt: toDt, filters: {'groupBy': by}),
+    ]);
+    final parties = _rows(answers[0]);
+    final groups = _rows(answers[1]);
+    if (groups.length == 1 && _label(groups.first) == group) return parties;
+
+    // Outstanding lists each party with its group: one call for most of them.
+    final known = <String, String>{};
+    try {
+      final scope = await ScopeRepository.ids(_api);
+      final res = await _api.post(
+        ApiUrl.reportsRun,
+        {
+          'companyId': scope.companyId,
+          'fiscalYearId': scope.fiscalYearId,
+          'report': 'party_outstanding',
+          'filters': {
+            'side': _payable ? 'payable' : 'receivable',
+            'top': _maxRows,
+          },
+        },
+        auth: true,
+        timeout: const Duration(seconds: 60),
+      );
+      for (final row in _rows(res)) {
+        known['${row['party']}'] = '${row['group']}';
+      }
+    } on ApiException {
+      // No right to that report: each party is asked for below.
+    }
+
+    // The rest (nothing outstanding) are asked one by one, four at a time.
+    final unknown = [
+      for (final p in parties)
+        if (partyFilter &&
+            !known.containsKey(_label(p)) &&
+            _partyId(p).isNotEmpty)
+          p,
+    ];
+    for (var i = 0; i < unknown.length; i += 4) {
+      await Future.wait([
+        for (final p in unknown.skip(i).take(4))
+          () async {
+            final res = await _runSalesAnalysis(
+              fromDt: fromDt,
+              toDt: toDt,
+              filters: {
+                'groupBy': 'partyGroup',
+                'partyIds': [_partyId(p)],
+              },
+            );
+            final rows = _rows(res);
+            if (rows.length == 1) known[_label(p)] = _label(rows.first);
+          }(),
+      ]);
+    }
+
+    final found = [
+      for (final p in parties)
+        if (known[_label(p)] == group) p,
+    ];
+    final expected = groups.where((g) => _label(g) == group);
+    if (expected.isEmpty ||
+        found.fold(0, (n, p) => n + _count(p)) != _count(expected.first)) {
+      throw _cannotMatch;
+    }
+    return found;
+  }
+
+  Future<List<Map<String, dynamic>>> _voucherTypes(
+    String fromDt,
+    String toDt,
+  ) async => _rows(
+    await _runSalesAnalysis(
+      fromDt: fromDt,
+      toDt: toDt,
+      filters: {'groupBy': voucherGroup},
+    ),
+  );
+
+  /// The bills (rows of the documents view) of one voucher type. [whole] is false
+  /// when the rows are only one party's, so there is no count to check against.
+  List<Map<String, dynamic>> _billsOfType(
+    List<Map<String, dynamic>> bills, {
+    required List<Map<String, dynamic>> types,
+    required String type,
+    bool whole = true,
+  }) {
+    if (types.length == 1 && _label(types.first) == type) return bills;
+
+    final found = bills.where((row) {
+      final open = row['open'];
+      if (voucherGroup == 'series') return '${row['series']}' == type;
+      // Expenses open as purchase bills; only their number tells them apart.
+      final kind = '${row['docNo']}'.startsWith('EXP')
+          ? 'expense'
+          : _plain(open is Map ? '${open['documentType']}' : '');
+      return kind == _plain(type);
+    }).toList();
+    final expected = types.where((t) => _label(t) == type);
+    if (whole && (expected.isEmpty || found.length != _count(expected.first))) {
+      throw _cannotMatch;
+    }
+    return found;
+  }
+
+  /// Exact sum of decimal texts (four places), for one party's bills.
+  static String _sum(Iterable<Map<String, dynamic>> rows, String key) {
+    var units = 0;
+    for (final r in rows) {
+      units += ((double.tryParse('${r[key]}') ?? 0) * 10000).round();
+    }
+    return (units / 10000).toStringAsFixed(4);
+  }
+
+  static List<Map<String, dynamic>> _columns(Map<String, dynamic> res) => [
+    for (final c in res['columns'] as List? ?? const [])
+      if (c is Map) Map<String, dynamic>.from(c),
+  ];
+
+  static List<Map<String, dynamic>> _rows(Map<String, dynamic> res) => [
+    for (final r in res['rows'] as List? ?? const [])
+      if (r is Map) Map<String, dynamic>.from(r),
+  ];
+
+  static String _pickStr(
+    Map<String, dynamic> row,
+    List<String> keys, [
+    String fallbackKey = '',
+  ]) {
+    for (final k in keys) {
+      final v = row[k]?.toString().trim() ?? '';
+      if (v.isNotEmpty) return v;
+    }
+    if (fallbackKey.isNotEmpty) {
+      final v = row[fallbackKey]?.toString().trim() ?? '';
+      if (v.isNotEmpty) return v;
+    }
+    return '';
+  }
+
+  static String _pickNumStr(
+    Map<String, dynamic> row,
+    List<String> keys, {
+    List<Map<String, dynamic>> columns = const [],
+    bool preferLastMoney = false,
+  }) {
+    for (final k in keys) {
+      final raw = row[k]?.toString().trim() ?? '';
+      if (raw.isNotEmpty && double.tryParse(raw) != null) return raw;
+    }
+    final moneyKeys = [
+      for (final c in columns)
+        if (c['type'] == 'money' && c['key'] != null) c['key'].toString(),
+    ];
+    final ordered = preferLastMoney ? moneyKeys.reversed : moneyKeys;
+    for (final k in ordered) {
+      final raw = row[k]?.toString().trim() ?? '';
+      if (raw.isNotEmpty && double.tryParse(raw) != null) return raw;
+    }
+    return '0';
+  }
+
+  static ({String taxable, String net}) _pickAmounts(
+    Map<String, dynamic> row,
+    List<Map<String, dynamic>> columns,
+  ) {
+    final moneyCols = [
+      for (final c in columns)
+        if (c['type'] == 'money' && c['key'] != null) c['key'].toString(),
+    ];
+    var taxable = _pickNumStr(row, const [
+      'taxable',
+      'taxableValue',
+      'taxableAmount',
+      'amountWithoutTax',
+      'baseAmount',
+      'amt',
+    ]);
+    var net = _pickNumStr(row, const [
+      'net',
+      'netAmount',
+      'grandTotal',
+      'total',
+      'totalAmount',
+      'withTax',
+      'amountWithTax',
+      'sales',
+      'amount',
+      'value',
+    ]);
+
+    if (taxable == '0' && moneyCols.isNotEmpty) {
+      for (final k in moneyCols) {
+        final l = k.toLowerCase();
+        if (l.contains('taxable') || l.contains('base')) {
+          final v = row[k]?.toString().trim() ?? '';
+          if (v.isNotEmpty && double.tryParse(v) != null) {
+            taxable = v;
+            break;
+          }
+        }
+      }
+    }
+    if (net == '0' && moneyCols.isNotEmpty) {
+      for (final k in moneyCols) {
+        final l = k.toLowerCase();
+        if (l.contains('total') ||
+            l.contains('net') ||
+            l.contains('gross') ||
+            l.contains('amount') ||
+            l.contains('sales')) {
+          final v = row[k]?.toString().trim() ?? '';
+          if (v.isNotEmpty && double.tryParse(v) != null) {
+            net = v;
+            break;
+          }
+        }
+      }
+      if (net == '0') {
+        net = _pickNumStr(
+          row,
+          const [],
+          columns: columns,
+          preferLastMoney: true,
+        );
+      }
+    }
+    if (taxable == '0' && net != '0') taxable = net;
+    if (net == '0' && taxable != '0') net = taxable;
+    return (taxable: taxable, net: net);
+  }
+
+  static String _normalizePeriod(String raw, String type) {
+    final s = raw.trim();
+    if (s.isEmpty) return s;
+    final lower = type.toLowerCase();
+    if (lower == 'day') {
+      final d = DateTime.tryParse(s);
+      if (d != null) return DateFormat('dd-MMM-yyyy').format(d);
+      for (final fmt in const ['dd-MM-yyyy', 'dd/MM/yyyy', 'dd MMM yyyy']) {
+        try {
+          return DateFormat('dd-MMM-yyyy')
+              .format(DateFormat(fmt).parseStrict(s));
+        } catch (_) {}
+      }
+      return s;
+    }
+    // Month: normalize into "MMMM-yyyy" (e.g. "December-2026") for sorting & _getShortMonth
+    final ym = RegExp(r'^(\d{4})-(\d{1,2})$').firstMatch(s);
+    if (ym != null) {
+      final y = int.parse(ym.group(1)!);
+      final m = int.parse(ym.group(2)!);
+      return DateFormat('MMMM-yyyy').format(DateTime(y, m));
+    }
+    for (final fmt in const [
+      'MMMM-yyyy',
+      'MMMM yyyy',
+      'MMM-yyyy',
+      'MMM yyyy',
+    ]) {
+      try {
+        return DateFormat('MMMM-yyyy').format(DateFormat(fmt).parseStrict(s));
+      } catch (_) {}
+    }
+    final d = DateTime.tryParse(s);
+    if (d != null) return DateFormat('MMMM-yyyy').format(d);
+    return s;
+  }
+
+  static String _filterIdFromOpen(Map<String, dynamic> row, List<String> keys) {
+    final open = row['open'];
+    if (open is! Map) return '';
+    final filters = open['filters'];
+    if (filters is! Map) return '';
+    for (final k in keys) {
+      final v = filters[k];
+      if (v is List && v.isNotEmpty) return v.first.toString();
+      if (v != null && v.toString().trim().isNotEmpty) {
+        return v.toString().trim();
+      }
+    }
+    return '';
+  }
+
   Future<List<SalesRegisterModel>> fetchSalesRegister({
     required String fromDt,
     required String toDt,
     required String type,
   }) async {
-    return _months.map((e) => SalesRegisterModel.fromJson(e)).toList();
+    final groupBy = switch (type.toLowerCase()) {
+      'day' => 'day',
+      'quarter' => 'quarter',
+      _ => 'month',
+    };
+    final res = await _runSalesAnalysis(
+      fromDt: fromDt,
+      toDt: toDt,
+      filters: {'groupBy': groupBy},
+    );
+    final cols = _columns(res);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+
+    return [
+      for (final row in _rows(res))
+        () {
+          final rawPeriod = _pickStr(row, const [
+            'month',
+            'period',
+            'date',
+            'day',
+            'label',
+            'name',
+          ], firstKey);
+          final amts = _pickAmounts(row, cols);
+          return SalesRegisterModel(
+            month: _normalizePeriod(rawPeriod, type),
+            amount: amts.taxable,
+            grandTotalAmt: amts.net,
+          );
+        }(),
+    ];
   }
 
   Future<List<SalesBillModel>> fetchBillData({
@@ -28,20 +489,120 @@ class SalesRegisterRepository {
     String? lgrGrpId,
     String? voucherTypeId,
   }) async {
-    final ids = (lgrId ?? '').split(',').where((s) => s.isNotEmpty).toSet();
-    return _bills
-        .where((b) => ids.isEmpty || ids.contains(b['LgrID']))
-        .where(
-          (b) => lgrGrpId == null || lgrGrpId.isEmpty || b['_grp'] == lgrGrpId,
-        )
-        .where(
-          (b) =>
-              voucherTypeId == null ||
-              voucherTypeId.isEmpty ||
-              b['_vt'] == voucherTypeId,
-        )
-        .map((e) => SalesBillModel.fromJson(e))
+    final ids = (lgrId ?? '')
+        .split(partyFilter ? ',' : '\n')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
         .toList();
+
+    final res = await _runSalesAnalysis(
+      fromDt: fromDt,
+      toDt: toDt,
+      filters: {
+        'view': 'documents',
+        'order': 'date',
+        if (ids.isNotEmpty && partyFilter) 'partyIds': ids,
+      },
+    );
+    final cols = _columns(res);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+    var rows = _rows(res);
+    if (ids.isNotEmpty && !partyFilter) {
+      rows = rows.where((r) => ids.contains('${r['party']}')).toList();
+    }
+    if ((lgrGrpId ?? '').isNotEmpty) {
+      final parties = await _partiesInGroup(
+        fromDt: fromDt,
+        toDt: toDt,
+        group: lgrGrpId!,
+      );
+      final names = {for (final p in parties) _label(p)};
+      rows = rows.where((r) => names.contains('${r['party']}')).toList();
+      if (ids.isEmpty &&
+          rows.length != parties.fold(0, (n, p) => n + _count(p))) {
+        throw _cannotMatch;
+      }
+    }
+    if ((voucherTypeId ?? '').isNotEmpty) {
+      rows = _billsOfType(
+        rows,
+        types: await _voucherTypes(fromDt, toDt),
+        type: voucherTypeId!,
+        whole: ids.isEmpty && (lgrGrpId ?? '').isEmpty,
+      );
+    }
+    final bills = <SalesBillModel>[];
+    for (final row in rows) {
+      final open = row['open'] is Map
+          ? Map<String, dynamic>.from(row['open'] as Map)
+          : const <String, dynamic>{};
+      final docId = _pickStr(row, const [
+        'documentId',
+        'id',
+        'transactionId',
+      ], '');
+      final resolvedId = docId.isNotEmpty
+          ? docId
+          : (open['documentId']?.toString() ?? '');
+      final docType =
+          open['documentType']?.toString() ??
+          row['documentType']?.toString() ??
+          billType;
+      final partyName = _pickStr(row, const [
+        'party',
+        'customer',
+        'vendor',
+        'supplier',
+        'title',
+        'ledger',
+        'lgrName',
+        'name',
+      ], firstKey);
+      final partyId = _pickStr(row, const [
+        'partyId',
+        'customerId',
+        'vendorId',
+        'ledgerId',
+        'lgrId',
+      ]);
+      final amts = _pickAmounts(row, cols);
+
+      bills.add(
+        SalesBillModel(
+          lgrName: partyName,
+          lgrCode: partyId,
+          salesAccount: _pickStr(row, const [
+            'series',
+            'account',
+            'voucherType',
+          ]),
+          transactionDt: _pickStr(row, const [
+            'date',
+            'docDate',
+            'transactionDate',
+            'postingDate',
+          ]),
+          transactionTypeName: _pickStr(row, const [
+            'voucherType',
+            'documentType',
+            'type',
+          ]),
+          voucherNo: _pickStr(row, const [
+            'number',
+            'docNo',
+            'voucherNo',
+            'documentNo',
+            'billNo',
+          ]),
+          taxableValue: amts.taxable,
+          netAmt: amts.net,
+          rptPath: '',
+          transactionId: resolvedId,
+          documentType: docType,
+        ),
+      );
+    }
+    return bills;
   }
 
   Future<List<SalesLgrModel>> fetchLedgerData({
@@ -50,1162 +611,289 @@ class SalesRegisterRepository {
     String? lgrGrpId,
     String? voucherTypeId,
   }) async {
-    return _ledgers
-        .where(
-          (l) =>
-              lgrGrpId == null || lgrGrpId.isEmpty || l['LgrGrpID'] == lgrGrpId,
-        )
-        .map((e) => SalesLgrModel.fromJson(e))
-        .toList();
+    final res = await _runSalesAnalysis(
+      fromDt: fromDt,
+      toDt: toDt,
+      filters: {'groupBy': 'party'},
+    );
+    final cols = _columns(res);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+
+    var rows = _rows(res);
+    if ((lgrGrpId ?? '').isNotEmpty) {
+      rows = await _partiesInGroup(
+        fromDt: fromDt,
+        toDt: toDt,
+        group: lgrGrpId!,
+      );
+    } else if ((voucherTypeId ?? '').isNotEmpty) {
+      final types = await _voucherTypes(fromDt, toDt);
+      // With one type, every party's total already is that type's total.
+      if (types.length != 1 || _label(types.first) != voucherTypeId) {
+        final documents = await _runSalesAnalysis(
+          fromDt: fromDt,
+          toDt: toDt,
+          filters: {'view': 'documents', 'order': 'date'},
+        );
+        final bills = _billsOfType(
+          _rows(documents),
+          types: types,
+          type: voucherTypeId!,
+        );
+        // Each party's total for this type only.
+        rows = [
+          for (final party in rows)
+            if (bills.any((b) => '${b['party']}' == _label(party)))
+              {
+                ...party,
+                for (final key in [
+                  for (final c in _columns(documents))
+                    if (c['type'] == 'money') '${c['key']}',
+                ])
+                  key: _sum(
+                    bills.where((b) => '${b['party']}' == _label(party)),
+                    key,
+                  ),
+              },
+        ];
+      }
+    }
+
+    return [
+      for (final row in rows)
+        () {
+          final name = _pickStr(row, const [
+            'party',
+            'customer',
+            'vendor',
+            'supplier',
+            'ledger',
+            'name',
+            'label',
+          ], firstKey);
+          final id =
+              _pickStr(row, const [
+                'partyId',
+                'customerId',
+                'vendorId',
+                'ledgerId',
+                'id',
+              ]).isNotEmpty
+              ? _pickStr(row, const [
+                  'partyId',
+                  'customerId',
+                  'vendorId',
+                  'ledgerId',
+                  'id',
+                ])
+              : _filterIdFromOpen(row, const [
+                  'partyIds',
+                  'customerId',
+                  'vendorId',
+                  'ledgerId',
+                ]);
+          final amts = _pickAmounts(row, cols);
+          return SalesLgrModel(
+            lgrName: name,
+            lgrCode: id.isNotEmpty && partyFilter ? id : name,
+            salesAccount: '',
+            transactionDt: '',
+            transactionTypeName: '',
+            taxableValue: amts.taxable,
+            netAmt: amts.net,
+            lgrGrpId: lgrGrpId,
+          );
+        }(),
+    ];
   }
 
   Future<List<SalesLgrGrpModel>> fetchLedgerGroupData({
     required String fromDt,
     required String toDt,
   }) async {
-    return _groups.map((e) => SalesLgrGrpModel.fromJson(e)).toList();
+    final res = await _runSalesAnalysis(
+      fromDt: fromDt,
+      toDt: toDt,
+      filters: {'groupBy': 'partyGroup'},
+    );
+    final cols = _columns(res);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+
+    return [
+      for (final row in _rows(res))
+        () {
+          final name = _pickStr(row, const [
+            'partyGroup',
+            'group',
+            'ledgerGroup',
+            'name',
+            'label',
+          ], firstKey);
+          final id = _pickStr(row, const ['partyGroupId', 'groupId', 'id']);
+          final amts = _pickAmounts(row, cols);
+          return SalesLgrGrpModel(
+            lgrGrpName: name,
+            lgrGrpID: id.isNotEmpty ? id : name,
+            taxableValue: amts.taxable,
+            netAmt: amts.net,
+          );
+        }(),
+    ];
   }
 
   Future<List<SalesVoucherTypeModel>> fetchVoucherTypeData({
     required String fromDt,
     required String toDt,
   }) async {
-    return _vtypes.map((e) => SalesVoucherTypeModel.fromJson(e)).toList();
+    Map<String, dynamic> res;
+    try {
+      res = await _runSalesAnalysis(
+        fromDt: fromDt,
+        toDt: toDt,
+        filters: {'groupBy': voucherGroup},
+      );
+    } on ApiException catch (e) {
+      if (e.status == 400) {
+        res = await _runSalesAnalysis(
+          fromDt: fromDt,
+          toDt: toDt,
+          filters: {'groupBy': 'series'},
+        );
+      } else {
+        rethrow;
+      }
+    }
+    final cols = _columns(res);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+
+    return [
+      for (final row in _rows(res))
+        () {
+          final name = _pickStr(row, const [
+            'voucherType',
+            'series',
+            'type',
+            'name',
+            'label',
+          ], firstKey);
+          final id = _pickStr(row, const ['voucherTypeId', 'seriesId', 'id']);
+          final amts = _pickAmounts(row, cols);
+          return SalesVoucherTypeModel(
+            voucherTypeName: name,
+            voucherTypeId: id.isNotEmpty ? id : name,
+            taxableValue: amts.taxable,
+            netAmt: amts.net,
+          );
+        }(),
+    ];
   }
 
   Future<List<SalesStockItemModel>> fetchStockItemData({
     required String fromDt,
     required String toDt,
   }) async {
-    return _items.map((e) => SalesStockItemModel.fromJson(e)).toList();
+    final res = await _runSalesAnalysis(
+      fromDt: fromDt,
+      toDt: toDt,
+      filters: {'groupBy': 'item'},
+    );
+    final cols = _columns(res);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+
+    return [
+      for (final row in _rows(res))
+        () {
+          final name = _pickStr(row, const [
+            'item',
+            'itemName',
+            'product',
+            'name',
+            'label',
+          ], firstKey);
+          final amts = _pickAmounts(row, cols);
+          return SalesStockItemModel(
+            itemName: name.isEmpty ? 'Not Applicable' : name,
+            quantity: _pickNumStr(row, const ['qty', 'quantity', 'soldQty']),
+            taxableValue: amts.taxable,
+            netAmt: amts.net,
+            umSymbol: _pickStr(row, const ['unit', 'uom', 'unitName']),
+            lgrId: name,
+          );
+        }(),
+    ];
   }
 
   Future<List<SalesStockCategoryModel>> fetchStockCategoryData({
     required String fromDt,
     required String toDt,
   }) async {
-    return _scats.map((e) => SalesStockCategoryModel.fromJson(e)).toList();
+    final Map<String, dynamic> res;
+    try {
+      res = await _runSalesAnalysis(
+        fromDt: fromDt,
+        toDt: toDt,
+        filters: {'groupBy': 'itemCategory'},
+      );
+    } on ApiException catch (e) {
+      if (e.status == 400) return const [];
+      rethrow;
+    }
+    final cols = _columns(res);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+
+    return [
+      for (final row in _rows(res))
+        () {
+          final name = _pickStr(row, const [
+            'itemCategory',
+            'category',
+            'name',
+            'label',
+          ], firstKey);
+          final amts = _pickAmounts(row, cols);
+          return SalesStockCategoryModel(
+            mainGroup: name.isEmpty ? 'No item category' : name,
+            quantity: _pickNumStr(row, const ['qty', 'quantity']),
+            taxableValue: amts.taxable,
+            netAmt: amts.net,
+            umSymbol: _pickStr(row, const ['unit', 'uom']),
+            lgrId: name,
+          );
+        }(),
+    ];
   }
 
   Future<List<SalesStockGroupModel>> fetchStockGroupData({
     required String fromDt,
     required String toDt,
   }) async {
-    return _sgroups.map((e) => SalesStockGroupModel.fromJson(e)).toList();
+    final res = await _runSalesAnalysis(
+      fromDt: fromDt,
+      toDt: toDt,
+      filters: {'groupBy': 'itemGroup'},
+    );
+    final cols = _columns(res);
+    final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
+
+    return [
+      for (final row in _rows(res))
+        () {
+          final name = _pickStr(row, const [
+            'itemGroup',
+            'group',
+            'name',
+            'label',
+          ], firstKey);
+          final amts = _pickAmounts(row, cols);
+          return SalesStockGroupModel(
+            subGroup: name.isEmpty ? 'Not Applicable' : name,
+            quantity: _pickNumStr(row, const ['qty', 'quantity']),
+            taxableValue: amts.taxable,
+            netAmt: amts.net,
+            umSymbol: _pickStr(row, const ['unit', 'uom']),
+            lgrId: name,
+          );
+        }(),
+    ];
   }
-
-  static const List<Map<String, dynamic>> _months = [
-    {"MM": "April-2026", "AMT": "1628327.71", "GrandTotalAmt": "1921426.67"},
-    {"MM": "May-2026", "AMT": "2811851.77", "GrandTotalAmt": "3317985.07"},
-    {"MM": "June-2026", "AMT": "863784.9", "GrandTotalAmt": "1019266.2"},
-    {"MM": "July-2026", "AMT": "336183.83", "GrandTotalAmt": "396696.93"},
-    {"MM": "August-2026", "AMT": "1353314.14", "GrandTotalAmt": "1596910.66"},
-    {
-      "MM": "September-2026",
-      "AMT": "1904646.09",
-      "GrandTotalAmt": "2247482.37",
-    },
-    {"MM": "October-2026", "AMT": "1472082.33", "GrandTotalAmt": "1737057.15"},
-    {"MM": "November-2026", "AMT": "1107410.07", "GrandTotalAmt": "1306743.87"},
-  ];
-
-  static const List<Map<String, dynamic>> _bills = [
-    {
-      "LgrName": "Gurukrupa Pump",
-      "LgrID": "106",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "5/13/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1000",
-      "TaxableValue": "775965.34",
-      "NetAmt": "915639.1",
-      "RptPath": "",
-      "TransactionID": "5000",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Aadarsh Exotica",
-      "LgrID": "100",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "10/19/2026",
-      "TransactionTypeName": "Sales - Service",
-      "VchrNo": "SAL/26-27/1001",
-      "TaxableValue": "340449.63",
-      "NetAmt": "401730.57",
-      "RptPath": "",
-      "TransactionID": "5001",
-      "_vt": "3",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Om Sai Irrigation",
-      "LgrID": "111",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "7/21/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1002",
-      "TaxableValue": "4639.69",
-      "NetAmt": "5474.85",
-      "RptPath": "",
-      "TransactionID": "5002",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Aaditya Poly Pipes",
-      "LgrID": "101",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "10/27/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1003",
-      "TaxableValue": "269181.6",
-      "NetAmt": "317634.28",
-      "RptPath": "",
-      "TransactionID": "5003",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "Aadarsh Exotica",
-      "LgrID": "100",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "9/18/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1004",
-      "TaxableValue": "262953.96",
-      "NetAmt": "310285.68",
-      "RptPath": "",
-      "TransactionID": "5004",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Shreeji Agro Centre",
-      "LgrID": "110",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "10/23/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1005",
-      "TaxableValue": "6786.76",
-      "NetAmt": "8008.38",
-      "RptPath": "",
-      "TransactionID": "5005",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "G T Traders",
-      "LgrID": "105",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "5/22/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1006",
-      "TaxableValue": "48869.45",
-      "NetAmt": "57665.95",
-      "RptPath": "",
-      "TransactionID": "5006",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Aaditya Poly Pipes",
-      "LgrID": "101",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "4/7/2026",
-      "TransactionTypeName": "Sales - Service",
-      "VchrNo": "SAL/26-27/1007",
-      "TaxableValue": "793943.04",
-      "NetAmt": "936852.8",
-      "RptPath": "",
-      "TransactionID": "5007",
-      "_vt": "3",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "Atulbhai Virdiya",
-      "LgrID": "109",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "8/21/2026",
-      "TransactionTypeName": "Sales - Service",
-      "VchrNo": "SAL/26-27/1008",
-      "TaxableValue": "17699.79",
-      "NetAmt": "20885.75",
-      "RptPath": "",
-      "TransactionID": "5008",
-      "_vt": "3",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Rajubhai Gamda",
-      "LgrID": "104",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "8/31/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1009",
-      "TaxableValue": "175849.81",
-      "NetAmt": "207502.77",
-      "RptPath": "",
-      "TransactionID": "5009",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "Aadarsh Exotica",
-      "LgrID": "100",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "9/22/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1010",
-      "TaxableValue": "255043.39",
-      "NetAmt": "300951.21",
-      "RptPath": "",
-      "TransactionID": "5010",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "AB Esmer & Co.",
-      "LgrID": "103",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "9/18/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1011",
-      "TaxableValue": "162429.72",
-      "NetAmt": "191667.06",
-      "RptPath": "",
-      "TransactionID": "5011",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Om Sai Irrigation",
-      "LgrID": "111",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "10/16/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1012",
-      "TaxableValue": "89823.49",
-      "NetAmt": "105991.71",
-      "RptPath": "",
-      "TransactionID": "5012",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Aagam Palace",
-      "LgrID": "102",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "6/3/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1013",
-      "TaxableValue": "70215.67",
-      "NetAmt": "82854.49",
-      "RptPath": "",
-      "TransactionID": "5013",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "G T Traders",
-      "LgrID": "105",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "11/17/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1014",
-      "TaxableValue": "90953.39",
-      "NetAmt": "107324.99",
-      "RptPath": "",
-      "TransactionID": "5014",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Gurukrupa Pump",
-      "LgrID": "106",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "4/3/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1015",
-      "TaxableValue": "35394.44",
-      "NetAmt": "41765.44",
-      "RptPath": "",
-      "TransactionID": "5015",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Aagam Palace",
-      "LgrID": "102",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "10/10/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1016",
-      "TaxableValue": "67818.9",
-      "NetAmt": "80026.3",
-      "RptPath": "",
-      "TransactionID": "5016",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Shreeji Agro Centre",
-      "LgrID": "110",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "5/1/2026",
-      "TransactionTypeName": "Sales - Export",
-      "VchrNo": "SAL/26-27/1017",
-      "TaxableValue": "239851.11",
-      "NetAmt": "283024.33",
-      "RptPath": "",
-      "TransactionID": "5017",
-      "_vt": "2",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "Aadarsh Exotica",
-      "LgrID": "100",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "8/19/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1018",
-      "TaxableValue": "38023.2",
-      "NetAmt": "44867.38",
-      "RptPath": "",
-      "TransactionID": "5018",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Atulbhai Virdiya",
-      "LgrID": "109",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "7/11/2026",
-      "TransactionTypeName": "Sales - Service",
-      "VchrNo": "SAL/26-27/1019",
-      "TaxableValue": "183990.0",
-      "NetAmt": "217108.2",
-      "RptPath": "",
-      "TransactionID": "5019",
-      "_vt": "3",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "AB Esmer & Co.",
-      "LgrID": "103",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "4/11/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1020",
-      "TaxableValue": "310889.69",
-      "NetAmt": "366849.83",
-      "RptPath": "",
-      "TransactionID": "5020",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Ranchodbhai Karchhadiya",
-      "LgrID": "108",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "6/22/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1021",
-      "TaxableValue": "10781.62",
-      "NetAmt": "12722.32",
-      "RptPath": "",
-      "TransactionID": "5021",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Shreeji Agro Centre",
-      "LgrID": "110",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "6/21/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1022",
-      "TaxableValue": "158466.57",
-      "NetAmt": "186990.55",
-      "RptPath": "",
-      "TransactionID": "5022",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "Aadarsh Exotica",
-      "LgrID": "100",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "11/29/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1023",
-      "TaxableValue": "51907.82",
-      "NetAmt": "61251.22",
-      "RptPath": "",
-      "TransactionID": "5023",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "AB Esmer & Co.",
-      "LgrID": "103",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "4/11/2026",
-      "TransactionTypeName": "Sales - Service",
-      "VchrNo": "SAL/26-27/1024",
-      "TaxableValue": "68323.12",
-      "NetAmt": "80621.28",
-      "RptPath": "",
-      "TransactionID": "5024",
-      "_vt": "3",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Shreeji Agro Centre",
-      "LgrID": "110",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "5/29/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1025",
-      "TaxableValue": "2319.71",
-      "NetAmt": "2737.25",
-      "RptPath": "",
-      "TransactionID": "5025",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "Atulbhai Virdiya",
-      "LgrID": "109",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "10/1/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1026",
-      "TaxableValue": "127146.47",
-      "NetAmt": "150032.83",
-      "RptPath": "",
-      "TransactionID": "5026",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Aadarsh Exotica",
-      "LgrID": "100",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "11/19/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1027",
-      "TaxableValue": "55621.51",
-      "NetAmt": "65633.39",
-      "RptPath": "",
-      "TransactionID": "5027",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Gurukrupa Pump",
-      "LgrID": "106",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "9/6/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1028",
-      "TaxableValue": "173346.32",
-      "NetAmt": "204548.66",
-      "RptPath": "",
-      "TransactionID": "5028",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "G T Traders",
-      "LgrID": "105",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "6/25/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1029",
-      "TaxableValue": "68712.7",
-      "NetAmt": "81081.0",
-      "RptPath": "",
-      "TransactionID": "5029",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "AB Esmer & Co.",
-      "LgrID": "103",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "8/8/2026",
-      "TransactionTypeName": "Sales - Service",
-      "VchrNo": "SAL/26-27/1030",
-      "TaxableValue": "19605.21",
-      "NetAmt": "23134.15",
-      "RptPath": "",
-      "TransactionID": "5030",
-      "_vt": "3",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Shreeji Agro Centre",
-      "LgrID": "110",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "9/5/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1031",
-      "TaxableValue": "92376.88",
-      "NetAmt": "109004.7",
-      "RptPath": "",
-      "TransactionID": "5031",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "Aadarsh Exotica",
-      "LgrID": "100",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "8/27/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1032",
-      "TaxableValue": "584015.11",
-      "NetAmt": "689137.83",
-      "RptPath": "",
-      "TransactionID": "5032",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "G T Traders",
-      "LgrID": "105",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "4/1/2026",
-      "TransactionTypeName": "Sales - Service",
-      "VchrNo": "SAL/26-27/1033",
-      "TaxableValue": "127537.39",
-      "NetAmt": "150494.11",
-      "RptPath": "",
-      "TransactionID": "5033",
-      "_vt": "3",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Atulbhai Virdiya",
-      "LgrID": "109",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "8/26/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1034",
-      "TaxableValue": "225666.27",
-      "NetAmt": "266286.19",
-      "RptPath": "",
-      "TransactionID": "5034",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "G T Traders",
-      "LgrID": "105",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "9/21/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1035",
-      "TaxableValue": "124378.33",
-      "NetAmt": "146766.43",
-      "RptPath": "",
-      "TransactionID": "5035",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Ranchodbhai Karchhadiya",
-      "LgrID": "108",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "5/18/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1036",
-      "TaxableValue": "268938.16",
-      "NetAmt": "317347.02",
-      "RptPath": "",
-      "TransactionID": "5036",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Shreeji Agro Centre",
-      "LgrID": "110",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "9/22/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1037",
-      "TaxableValue": "416052.57",
-      "NetAmt": "490942.03",
-      "RptPath": "",
-      "TransactionID": "5037",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "AB Esmer & Co.",
-      "LgrID": "103",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "7/14/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1038",
-      "TaxableValue": "12174.77",
-      "NetAmt": "14366.23",
-      "RptPath": "",
-      "TransactionID": "5038",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Om Sai Irrigation",
-      "LgrID": "111",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "4/11/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1039",
-      "TaxableValue": "25678.05",
-      "NetAmt": "30300.09",
-      "RptPath": "",
-      "TransactionID": "5039",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Rimco Thermopack",
-      "LgrID": "107",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "11/8/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1040",
-      "TaxableValue": "177000.7",
-      "NetAmt": "208860.84",
-      "RptPath": "",
-      "TransactionID": "5040",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "Aagam Palace",
-      "LgrID": "102",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "6/30/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1041",
-      "TaxableValue": "99968.39",
-      "NetAmt": "117962.71",
-      "RptPath": "",
-      "TransactionID": "5041",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Ranchodbhai Karchhadiya",
-      "LgrID": "108",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "8/10/2026",
-      "TransactionTypeName": "Sales - Export",
-      "VchrNo": "SAL/26-27/1042",
-      "TaxableValue": "181602.01",
-      "NetAmt": "214290.37",
-      "RptPath": "",
-      "TransactionID": "5042",
-      "_vt": "2",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Gurukrupa Pump",
-      "LgrID": "106",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "4/7/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1043",
-      "TaxableValue": "266561.98",
-      "NetAmt": "314543.12",
-      "RptPath": "",
-      "TransactionID": "5043",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Shreeji Agro Centre",
-      "LgrID": "110",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "9/5/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1044",
-      "TaxableValue": "302859.44",
-      "NetAmt": "357374.14",
-      "RptPath": "",
-      "TransactionID": "5044",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "Gurukrupa Pump",
-      "LgrID": "106",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "10/29/2026",
-      "TransactionTypeName": "Sales - Export",
-      "VchrNo": "SAL/26-27/1045",
-      "TaxableValue": "223836.34",
-      "NetAmt": "264126.88",
-      "RptPath": "",
-      "TransactionID": "5045",
-      "_vt": "2",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Atulbhai Virdiya",
-      "LgrID": "109",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "6/26/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1046",
-      "TaxableValue": "273316.13",
-      "NetAmt": "322513.03",
-      "RptPath": "",
-      "TransactionID": "5046",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Rimco Thermopack",
-      "LgrID": "107",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "10/31/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1047",
-      "TaxableValue": "220643.32",
-      "NetAmt": "260359.12",
-      "RptPath": "",
-      "TransactionID": "5047",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "Atulbhai Virdiya",
-      "LgrID": "109",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "7/24/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1048",
-      "TaxableValue": "135379.37",
-      "NetAmt": "159747.65",
-      "RptPath": "",
-      "TransactionID": "5048",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Atulbhai Virdiya",
-      "LgrID": "109",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "5/21/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1049",
-      "TaxableValue": "257140.99",
-      "NetAmt": "303426.37",
-      "RptPath": "",
-      "TransactionID": "5049",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Rimco Thermopack",
-      "LgrID": "107",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "5/5/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1050",
-      "TaxableValue": "98278.16",
-      "NetAmt": "115968.22",
-      "RptPath": "",
-      "TransactionID": "5050",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "G T Traders",
-      "LgrID": "105",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "8/12/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1051",
-      "TaxableValue": "81284.91",
-      "NetAmt": "95916.19",
-      "RptPath": "",
-      "TransactionID": "5051",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Atulbhai Virdiya",
-      "LgrID": "109",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "11/12/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1052",
-      "TaxableValue": "731926.65",
-      "NetAmt": "863673.43",
-      "RptPath": "",
-      "TransactionID": "5052",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "G T Traders",
-      "LgrID": "105",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "9/10/2026",
-      "TransactionTypeName": "Sales - Export",
-      "VchrNo": "SAL/26-27/1053",
-      "TaxableValue": "8857.31",
-      "NetAmt": "10451.63",
-      "RptPath": "",
-      "TransactionID": "5053",
-      "_vt": "2",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Rimco Thermopack",
-      "LgrID": "107",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "9/12/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1054",
-      "TaxableValue": "106348.17",
-      "NetAmt": "125490.83",
-      "RptPath": "",
-      "TransactionID": "5054",
-      "_vt": "1",
-      "_grp": "2",
-    },
-    {
-      "LgrName": "AB Esmer & Co.",
-      "LgrID": "103",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "6/16/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1055",
-      "TaxableValue": "182323.82",
-      "NetAmt": "215142.1",
-      "RptPath": "",
-      "TransactionID": "5055",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Aagam Palace",
-      "LgrID": "102",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "5/11/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1056",
-      "TaxableValue": "138072.76",
-      "NetAmt": "162925.86",
-      "RptPath": "",
-      "TransactionID": "5056",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "AB Esmer & Co.",
-      "LgrID": "103",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "5/2/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1057",
-      "TaxableValue": "982416.09",
-      "NetAmt": "1159250.97",
-      "RptPath": "",
-      "TransactionID": "5057",
-      "_vt": "1",
-      "_grp": "1",
-    },
-    {
-      "LgrName": "Ranchodbhai Karchhadiya",
-      "LgrID": "108",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "10/19/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1058",
-      "TaxableValue": "126395.82",
-      "NetAmt": "149147.08",
-      "RptPath": "",
-      "TransactionID": "5058",
-      "_vt": "1",
-      "_grp": "3",
-    },
-    {
-      "LgrName": "Aadarsh Exotica",
-      "LgrID": "100",
-      "SalesAccount": "Sales Account",
-      "TransactionDt": "8/6/2026",
-      "TransactionTypeName": "Sales - GST",
-      "VchrNo": "SAL/26-27/1059",
-      "TaxableValue": "29567.83",
-      "NetAmt": "34890.03",
-      "RptPath": "",
-      "TransactionID": "5059",
-      "_vt": "1",
-      "_grp": "1",
-    },
-  ];
-
-  static const List<Map<String, dynamic>> _ledgers = [
-    {
-      "lgr_name": "AB Esmer & Co.",
-      "lgr_code": "103",
-      "TaxableValue": "1738162.42",
-      "net_amt": "2051031.62",
-      "LgrGrpID": "1",
-    },
-    {
-      "lgr_name": "Aadarsh Exotica",
-      "lgr_code": "100",
-      "TaxableValue": "1617582.45",
-      "net_amt": "1908747.31",
-      "LgrGrpID": "1",
-    },
-    {
-      "lgr_name": "Aaditya Poly Pipes",
-      "lgr_code": "101",
-      "TaxableValue": "1063124.64",
-      "net_amt": "1254487.08",
-      "LgrGrpID": "2",
-    },
-    {
-      "lgr_name": "Aagam Palace",
-      "lgr_code": "102",
-      "TaxableValue": "376075.72",
-      "net_amt": "443769.36",
-      "LgrGrpID": "3",
-    },
-    {
-      "lgr_name": "Atulbhai Virdiya",
-      "lgr_code": "109",
-      "TaxableValue": "1952265.67",
-      "net_amt": "2303673.45",
-      "LgrGrpID": "1",
-    },
-    {
-      "lgr_name": "G T Traders",
-      "lgr_code": "105",
-      "TaxableValue": "550593.48",
-      "net_amt": "649700.3",
-      "LgrGrpID": "3",
-    },
-    {
-      "lgr_name": "Gurukrupa Pump",
-      "lgr_code": "106",
-      "TaxableValue": "1475104.42",
-      "net_amt": "1740623.2",
-      "LgrGrpID": "1",
-    },
-    {
-      "lgr_name": "Om Sai Irrigation",
-      "lgr_code": "111",
-      "TaxableValue": "120141.23",
-      "net_amt": "141766.65",
-      "LgrGrpID": "3",
-    },
-    {
-      "lgr_name": "Rajubhai Gamda",
-      "lgr_code": "104",
-      "TaxableValue": "175849.81",
-      "net_amt": "207502.77",
-      "LgrGrpID": "2",
-    },
-    {
-      "lgr_name": "Ranchodbhai Karchhadiya",
-      "lgr_code": "108",
-      "TaxableValue": "587717.61",
-      "net_amt": "693506.79",
-      "LgrGrpID": "3",
-    },
-    {
-      "lgr_name": "Rimco Thermopack",
-      "lgr_code": "107",
-      "TaxableValue": "602270.35",
-      "net_amt": "710679.01",
-      "LgrGrpID": "2",
-    },
-    {
-      "lgr_name": "Shreeji Agro Centre",
-      "lgr_code": "110",
-      "TaxableValue": "1218713.04",
-      "net_amt": "1438081.38",
-      "LgrGrpID": "2",
-    },
-  ];
-
-  static const List<Map<String, dynamic>> _groups = [
-    {
-      "LgrGrpName": "Sundry Debtors - Gujarat",
-      "LgrGrpID": "1",
-      "TaxableValue": "6783114.96",
-      "NetAmt": "8004075.58",
-    },
-    {
-      "LgrGrpName": "Sundry Debtors - Maharashtra",
-      "LgrGrpID": "2",
-      "TaxableValue": "3059957.84",
-      "NetAmt": "3610750.24",
-    },
-    {
-      "LgrGrpName": "Sundry Debtors - Rajasthan",
-      "LgrGrpID": "3",
-      "TaxableValue": "1634528.04",
-      "NetAmt": "1928743.1",
-    },
-  ];
-
-  static const List<Map<String, dynamic>> _vtypes = [
-    {
-      "VoucherTypeName": "Sales - GST",
-      "VoucherTypeId": "1",
-      "TaxableValue": "9271905.89",
-      "NetAmt": "10940848.85",
-    },
-    {
-      "VoucherTypeName": "Sales - Export",
-      "VoucherTypeId": "2",
-      "TaxableValue": "654146.77",
-      "NetAmt": "771893.21",
-    },
-    {
-      "VoucherTypeName": "Sales - Service",
-      "VoucherTypeId": "3",
-      "TaxableValue": "1551548.18",
-      "NetAmt": "1830826.86",
-    },
-  ];
-
-  static const List<Map<String, dynamic>> _items = [
-    {
-      "ItemName": "0.50 HP SP 1440 RPM foot mounted motor",
-      "Quantity": "167",
-      "TaxableValue": "880342.97",
-      "NetAmt": "1038804.71",
-      "UMSymbolPri": "PCS",
-    },
-    {
-      "ItemName": "0.50X10 V4 SP AR sub pump set silver",
-      "Quantity": "315",
-      "TaxableValue": "1924872.68",
-      "NetAmt": "2271349.78",
-      "UMSymbolPri": "PCS",
-    },
-    {
-      "ItemName": "0.50X10 V4 SP CR sub pump set regular",
-      "Quantity": "319",
-      "TaxableValue": "5519542.58",
-      "NetAmt": "6513060.24",
-      "UMSymbolPri": "PCS",
-    },
-    {
-      "ItemName": "0.50X9 V3 SP CR sub pump set regular",
-      "Quantity": "253",
-      "TaxableValue": "1184476.05",
-      "NetAmt": "1397681.73",
-      "UMSymbolPri": "PCS",
-    },
-    {
-      "ItemName": "0.6 mm golden wire",
-      "Quantity": "394",
-      "TaxableValue": "304462.69",
-      "NetAmt": "359265.97",
-      "UMSymbolPri": "KG",
-    },
-    {
-      "ItemName": "Cast iron impeller 4\"",
-      "Quantity": "358",
-      "TaxableValue": "425629.14",
-      "NetAmt": "502242.36",
-      "UMSymbolPri": "PCS",
-    },
-    {
-      "ItemName": "PVC column pipe 1.5\"",
-      "Quantity": "377",
-      "TaxableValue": "66977.43",
-      "NetAmt": "79033.37",
-      "UMSymbolPri": "MTR",
-    },
-    {
-      "ItemName": "Self priming FH-520 0.5 HP",
-      "Quantity": "283",
-      "TaxableValue": "1171297.3",
-      "NetAmt": "1382130.76",
-      "UMSymbolPri": "PCS",
-    },
-  ];
-
-  static const List<Map<String, dynamic>> _sgroups = [
-    {
-      "SubGroup": "Castings",
-      "Quantity": "358",
-      "TaxableValue": "425629.14",
-      "NetAmt": "502242.36",
-      "UMSymbolPri": "PCS",
-    },
-    {
-      "SubGroup": "Monoblock pumps",
-      "Quantity": "283",
-      "TaxableValue": "1171297.3",
-      "NetAmt": "1382130.76",
-      "UMSymbolPri": "PCS",
-    },
-    {
-      "SubGroup": "Motors",
-      "Quantity": "167",
-      "TaxableValue": "880342.97",
-      "NetAmt": "1038804.71",
-      "UMSymbolPri": "PCS",
-    },
-    {
-      "SubGroup": "Pipes & fittings",
-      "Quantity": "377",
-      "TaxableValue": "66977.43",
-      "NetAmt": "79033.37",
-      "UMSymbolPri": "MTR",
-    },
-    {
-      "SubGroup": "Submersible pump sets",
-      "Quantity": "887",
-      "TaxableValue": "8628891.31",
-      "NetAmt": "10182091.75",
-      "UMSymbolPri": "PCS",
-    },
-    {
-      "SubGroup": "Winding wire",
-      "Quantity": "394",
-      "TaxableValue": "304462.69",
-      "NetAmt": "359265.97",
-      "UMSymbolPri": "KG",
-    },
-  ];
-
-  static const List<Map<String, dynamic>> _scats = [
-    {
-      "Maingroup": "Finished goods",
-      "Quantity": "1337",
-      "TaxableValue": "10680531.58",
-      "NetAmt": "12603027.22",
-      "UMSymbolPri": "PCS",
-    },
-    {
-      "Maingroup": "Raw material",
-      "Quantity": "394",
-      "TaxableValue": "304462.69",
-      "NetAmt": "359265.97",
-      "UMSymbolPri": "KG",
-    },
-    {
-      "Maingroup": "Spares",
-      "Quantity": "735",
-      "TaxableValue": "492606.57",
-      "NetAmt": "581275.73",
-      "UMSymbolPri": "MTR",
-    },
-  ];
 }

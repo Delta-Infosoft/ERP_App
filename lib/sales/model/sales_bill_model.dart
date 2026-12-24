@@ -15,6 +15,7 @@ class SalesBillModel {
   final String netAmt;
   final String rptPath;
   final String transactionId;
+  final String documentType;
 
   SalesBillModel({
     required this.lgrName,
@@ -27,6 +28,7 @@ class SalesBillModel {
     required this.netAmt,
     required this.rptPath,
     this.transactionId = '',
+    this.documentType = '',
   });
 
   factory SalesBillModel.fromJson(Map<String, dynamic> json) {
@@ -53,6 +55,7 @@ class SalesBillModel {
           json['TransactionID']?.toString() ??
           json['TransactionId']?.toString() ??
           '',
+      documentType: json['DocumentType']?.toString() ?? '',
     );
   }
 

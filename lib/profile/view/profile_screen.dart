@@ -1,7 +1,8 @@
 // profile_screen.dart
 // Profile (opened by the ☰ button on Home): user, current company, rights, help, version, log out.
 
-import 'package:erp_app/CONSTANT/app_color.dart';
+import 'package:erp_app/common/widget/company_logo.dart';
+import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
@@ -16,11 +17,7 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final ProfileViewModel vm = Get.put(ProfileViewModel());
     final b = AppBrand.of(context);
-    const chevron = AppIcon(
-      AppIcons.chevronRight,
-      size: 18,
-      color: AppColors.chevron,
-    );
+    final chevron = AppIcon(AppIcons.chevronRight, size: 18, color: b.chevron);
 
     return Scaffold(
       backgroundColor: b.background,
@@ -85,23 +82,7 @@ class ProfileScreen extends StatelessWidget {
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: b.tint(0.10),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              vm.companyInitials,
-                              style: b.font(
-                                size: 14,
-                                weight: FontWeight.w800,
-                                color: b.brand,
-                              ),
-                            ),
-                          ),
+                          CompanyLogo(initials: vm.companyInitials),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -140,6 +121,15 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 ListRow(
+                  icon: AppIcons.lock,
+                  bg: b.tint(0.10),
+                  fg: b.brand,
+                  title: 'Change password',
+                  trailing: chevron,
+                  onTap: () => Get.toNamed(AppRoutes.changePassword),
+                ),
+                const SizedBox(height: 8),
+                ListRow(
                   icon: AppIcons.phone,
                   bg: const Color(0xFFE3F5F3),
                   fg: const Color(0xFF0F766E),
@@ -150,8 +140,8 @@ class ProfileScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 ListRow(
                   icon: AppIcons.info,
-                  bg: AppColors.badgeMuteBg,
-                  fg: AppColors.badgeMuteText,
+                  bg: b.badgeMuteBg,
+                  fg: b.badgeMuteText,
                   title: 'App version',
                   trailing: Obx(
                     () => Text(
@@ -163,10 +153,10 @@ class ProfileScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 ListRow(
                   icon: AppIcons.logout,
-                  bg: AppColors.toastBadBg,
-                  fg: AppColors.amountDr,
+                  bg: b.toastBadBg,
+                  fg: b.amountDr,
                   title: 'Log out',
-                  titleColor: AppColors.amountDr,
+                  titleColor: b.amountDr,
                   onTap: vm.logout,
                 ),
               ],

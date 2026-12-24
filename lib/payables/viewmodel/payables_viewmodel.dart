@@ -1,6 +1,8 @@
 // payables_viewmodel.dart — Denim's PayablesController (static data via the repository).
 
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/payables/repository/payables_repository.dart';
 
 import 'dart:math';
@@ -11,7 +13,10 @@ import 'package:erp_app/receivables/model/receivables_model.dart';
 import 'package:erp_app/receivables/model/customer_model.dart';
 
 class PayablesViewModel extends GetxController {
-  final PayablesRepository _repository = PayablesRepository();
+  PayablesViewModel({PayablesRepository? repository})
+    : _repository = repository ?? PayablesRepository();
+
+  final PayablesRepository _repository;
   var isLoading = true.obs;
   var payablesList = <ReceivableResult>[].obs;
   var filteredList = <ReceivableResult>[].obs;
@@ -64,20 +69,61 @@ class PayablesViewModel extends GetxController {
     calculateTotals();
   }
 
+  /// The open bills of the party on a card. Null when they could not be loaded.
+  Future<List<ReceivableResult>?> billsOf(ReceivableResult party) async {
+    final shown = [
+      for (final item in payablesList)
+        if (item.partyName == party.partyName) item,
+    ];
+    final id = party.partyId ?? '';
+    // Already bills (a party is chosen, or the data was handed to the screen).
+    if (id.isEmpty || selectedVendorId.value != "All" || isPreSeeded) {
+      return shown;
+    }
+    try {
+      isLoading.value = true;
+      final model = await _repository.getPayables(
+        partyId: id,
+        partyName: party.partyName ?? '',
+      );
+      final bills = model.result ?? [];
+      return bills.isEmpty ? shown : bills;
+    } catch (e, s) {
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: 'Party bills: $e');
+      }
+      AppToast.show(
+        e is ApiException ? e.message : 'Could not load the bills.',
+        kind: ToastKind.bad,
+      );
+      return null;
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
   Future<void> fetchPayables() async {
     try {
       isLoading.value = true;
-      // STATIC for now: the repository answers like the API does.
       ReceivablesModel model = await _repository.getPayables(
         partyId: selectedVendorId.value != "All"
             ? selectedVendorId.value
             : null,
+        partyName: selectedVendorName.value != "All"
+            ? selectedVendorName.value
+            : '',
       );
       payablesList.value = model.result ?? [];
       applyFilters();
       calculateTotals();
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: "Fetch error: $e");
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: "Fetch error: $e");
+      }
+      AppToast.show(
+        e is ApiException ? e.message : 'Could not load payables.',
+        kind: ToastKind.bad,
+      );
     } finally {
       isLoading.value = false;
     }
@@ -90,7 +136,9 @@ class PayablesViewModel extends GetxController {
         vendorList.value = response.result ?? [];
       }
     } catch (e, s) {
-      AppErrorReporter.report(e, s, reason: "Error fetching vendors: $e");
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: "Error fetching vendors: $e");
+      }
     }
   }
 
@@ -149,9 +197,8 @@ class PayablesViewModel extends GetxController {
     final Set<String> seenPartyUnapplied = {};
     for (var item in bucketItems) {
       final name = item.partyName ?? "Unknown Party";
-      final double pendingVal = (item.pendingAmt ?? 0.0) < 0.0
-          ? 0.0
-          : (item.pendingAmt ?? 0.0);
+      // Signed: an advance counts against the total, as the server has it.
+      final double pendingVal = item.pendingAmt ?? 0.0;
 
       if (uniqueParties.containsKey(name)) {
         var existing = uniqueParties[name]!;
@@ -234,9 +281,8 @@ class PayablesViewModel extends GetxController {
     final Set<String> seenPartyUnapplied = {};
     for (var item in list) {
       final name = item.partyName ?? "Unknown Party";
-      final double pendingVal = (item.pendingAmt ?? 0.0) < 0.0
-          ? 0.0
-          : (item.pendingAmt ?? 0.0);
+      // Signed: an advance counts against the total, as the server has it.
+      final double pendingVal = item.pendingAmt ?? 0.0;
 
       if (grouped.containsKey(name)) {
         var existing = grouped[name]!;
@@ -252,6 +298,7 @@ class PayablesViewModel extends GetxController {
         }
       } else {
         grouped[name] = ReceivableResult(
+          partyId: item.partyId,
           partyName: item.partyName,
           type: item.type,
           invoiceNo: item.invoiceNo,

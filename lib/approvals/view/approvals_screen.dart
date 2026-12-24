@@ -35,9 +35,9 @@ class ApprovalsScreen extends StatelessWidget {
                   sub: 'documents',
                   accent: AppColors.kpiOrange,
                   icon: AppIcons.clock,
-                  tileBg: AppColors.badgeWaitBg,
-                  tileFg: AppColors.badgeWaitText,
-                  tileBorder: AppColors.badgeWaitBorder,
+                  tileBg: b.badgeWaitBg,
+                  tileFg: b.badgeWaitText,
+                  tileBorder: b.badgeWaitBorder,
                 ),
                 _HubKpi(
                   label: 'Value',
@@ -45,9 +45,9 @@ class ApprovalsScreen extends StatelessWidget {
                   sub: 'committed by these',
                   accent: AppColors.kpiGreen,
                   icon: AppIcons.rupee,
-                  tileBg: AppColors.badgeOkBg,
-                  tileFg: AppColors.badgeOkText,
-                  tileBorder: AppColors.badgeOkBorder,
+                  tileBg: b.badgeOkBg,
+                  tileFg: b.badgeOkText,
+                  tileBorder: b.badgeOkBorder,
                 ),
               ],
             ),
@@ -60,24 +60,21 @@ class ApprovalsScreen extends StatelessWidget {
                     children: [
                       if (hub.anyViewOnly) ...[
                         AppCard(
-                          color: AppColors.noteBg,
-                          borderColor: AppColors.noteBorder,
+                          color: b.noteBg,
+                          borderColor: b.noteBorder,
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const AppIcon(
+                              AppIcon(
                                 AppIcons.info,
                                 size: 18,
-                                color: AppColors.badgeWaitText,
+                                color: b.badgeWaitText,
                               ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text.rich(
                                   TextSpan(
-                                    style: b.font(
-                                      size: 13,
-                                      color: AppColors.noteText,
-                                    ),
+                                    style: b.font(size: 13, color: b.noteText),
                                     children: [
                                       const TextSpan(text: 'Cards marked '),
                                       TextSpan(
@@ -85,7 +82,7 @@ class ApprovalsScreen extends StatelessWidget {
                                         style: b.font(
                                           size: 13,
                                           weight: FontWeight.w700,
-                                          color: AppColors.noteText,
+                                          color: b.noteText,
                                         ),
                                       ),
                                       TextSpan(

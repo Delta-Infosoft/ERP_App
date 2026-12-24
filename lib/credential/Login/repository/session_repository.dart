@@ -15,6 +15,32 @@ class SessionRepository {
     await _api.post(ApiUrl.refresh, const {}, auth: true),
   );
 
+  /// Who is signed in, and the companies they may open.
+  Future<({UserModel user, List<CompanyModel> companies})> me() async {
+    final json = await _api.post(ApiUrl.me, const {}, auth: true);
+    final user = json['user'];
+    return (
+      user: UserModel.fromJson(
+        user is Map ? Map<String, dynamic>.from(user) : const {},
+      ),
+      companies: [
+        for (final c in json['companies'] as List? ?? const [])
+          if (c is Map) CompanyModel.fromJson(Map<String, dynamic>.from(c)),
+      ],
+    );
+  }
+
+  /// This phone stays signed in; every other session ends.
+  Future<MessageResponseModel> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async => MessageResponseModel.fromJson(
+    await _api.post(ApiUrl.changePassword, {
+      'currentPassword': currentPassword,
+      'newPassword': newPassword,
+    }, auth: true),
+  );
+
   /// End the session on the server.
   Future<void> logout() => _api.post(ApiUrl.logout, const {}, auth: true);
 }
