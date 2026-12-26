@@ -61,7 +61,7 @@ class ApprovalListViewModel extends GetxController {
 
   Future<void> load() async {
     try {
-      docs.assignAll(await _repository.getDocuments(entityType));
+      await _fetchDocs();
     } catch (e, s) {
       if (e is! ApiException) {
         AppErrorReporter.report(
@@ -77,6 +77,23 @@ class ApprovalListViewModel extends GetxController {
     } finally {
       isLoading.value = false;
     }
+  }
+
+  /// Shows the waiting documents first; past decisions follow when they arrive.
+  Future<void> _fetchDocs() async {
+    final all = await _repository.getDocuments(
+      entityType,
+      onWaiting: (waiting) {
+        if (isClosed) return;
+        final ids = {for (final d in waiting) d.id};
+        docs.assignAll([
+          ...waiting,
+          ...docs.where((d) => !d.isPending && !ids.contains(d.id)),
+        ]);
+        isLoading.value = false;
+      },
+    );
+    if (!isClosed) docs.assignAll(all);
   }
 
   Future<void> loadDetail(String id) async {
@@ -212,7 +229,7 @@ class ApprovalListViewModel extends GetxController {
 
   Future<void> _afterChange(List<String> ids) async {
     selected.clear();
-    docs.assignAll(await _repository.getDocuments(entityType));
+    await _fetchDocs();
     final currentDetailId = detail.value?.request.id;
     if (currentDetailId != null && ids.contains(currentDetailId)) {
       await loadDetail(currentDetailId);

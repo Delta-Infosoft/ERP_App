@@ -52,7 +52,10 @@ class ApprovalDocCard extends StatelessWidget {
   }
 
   static String itemsText(ApprovalDocumentModel d) =>
-      '${d.lines.length} item${d.lines.length == 1 ? '' : 's'}';
+      // The list from the server carries no lines: say nothing, not "0 items".
+      d.lines.isEmpty
+      ? ''
+      : '${d.lines.length} item${d.lines.length == 1 ? '' : 's'}';
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +112,10 @@ class ApprovalDocCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${itemsText(doc)} · by ${doc.raisedBy}',
+                      [
+                        if (doc.lines.isNotEmpty) itemsText(doc),
+                        'by ${doc.raisedBy}',
+                      ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: b.font(size: 12, color: b.textMuted),

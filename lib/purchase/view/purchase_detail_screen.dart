@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // purchase_detail_screen.dart — the Denim app's Purchase screen (colours follow the theme, static data).
 
+import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
@@ -273,13 +274,13 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
         body: Column(
           children: [
             SizedBox(
-              height: 158, // Fixed height for header + date selector with clean spacing
+              height: 158 + headerInset(context), // Fixed height for header + date selector with clean spacing
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   // Header Background (10% 7A6BFF) — matches Dashboard
                   Container(
-                    height: 133,
+                    height: 133 + headerInset(context),
                     decoration: BoxDecoration(
                       color: kBrandColor.withOpacity(0.10),
                       borderRadius: BorderRadius.only(
@@ -289,13 +290,13 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                     ),
                   ),
                   Positioned(
-                    top: 45,
+                    top: 45 + headerInset(context),
                     left: 0,
                     right: 0,
                     child: _buildCustomAppBar(),
                   ),
                   Positioned(
-                    top: 108,
+                    top: 108 + headerInset(context),
                     left: 0,
                     right: 0,
                     child: _buildModernDateSelector(),

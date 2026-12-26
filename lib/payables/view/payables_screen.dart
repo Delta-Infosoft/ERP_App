@@ -1,5 +1,6 @@
 // payables_screen.dart — the Denim app's Payables screen (colours follow the theme, static data).
 
+import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
@@ -141,11 +142,11 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
   Widget _buildHeader() {
     return SizedBox(
-      height: 110,
+      height: 110 + headerInset(context),
       child: Stack(
         children: [
           Container(
-            height: 110,
+            height: 110 + headerInset(context),
             decoration: BoxDecoration(
               color: kBrandColor.withOpacity(0.10),
               borderRadius: BorderRadius.only(
@@ -155,7 +156,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
             ),
           ),
           Positioned(
-            top: 45,
+            top: 45 + headerInset(context),
             left: 0,
             right: 0,
             child: Padding(

@@ -26,6 +26,10 @@ class BillDetailItemModel {
   final String description;
   final String rptPath;
 
+  /// The credit line of a voucher: it balances the debit lines, so it is left
+  /// out of the totals.
+  final bool creditSide;
+
   BillDetailItemModel({
     required this.lgrName,
     required this.lgrCode,
@@ -45,6 +49,7 @@ class BillDetailItemModel {
     required this.taxableValue,
     required this.description,
     required this.rptPath,
+    this.creditSide = false,
   });
 
   factory BillDetailItemModel.fromJson(Map<String, dynamic> json) {
@@ -73,6 +78,7 @@ class BillDetailItemModel {
         : calculatedNetAmt;
 
     return BillDetailItemModel(
+      creditSide: json['CreditSide'] == true,
       lgrName: (json['LgrName']?.toString() ?? '')
           .replaceAll('u0026', '&')
           .replaceAll(r'\u0026', '&')

@@ -1,5 +1,6 @@
 // receivable_detail_screen.dart — the Denim app's Receivable detail screen (colours follow the theme).
 
+import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/services.dart';
@@ -94,11 +95,11 @@ class ReceivableDetailScreen extends StatelessWidget {
 
   Widget _buildHeader(BuildContext context) {
     return SizedBox(
-      height: 110,
+      height: 110 + headerInset(context),
       child: Stack(
         children: [
           Container(
-            height: 110,
+            height: 110 + headerInset(context),
             decoration: BoxDecoration(
               color: kBrandColor.withOpacity(0.10),
               borderRadius: BorderRadius.only(
@@ -108,7 +109,7 @@ class ReceivableDetailScreen extends StatelessWidget {
             ),
           ),
           Positioned(
-            top: 45,
+            top: 45 + headerInset(context),
             left: 0,
             right: 0,
             child: Padding(

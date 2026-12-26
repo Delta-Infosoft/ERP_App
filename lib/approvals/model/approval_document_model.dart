@@ -1,6 +1,8 @@
 // approval_document_model.dart
 // A document waiting for (or done with) approval: PO, SO, GRN, RC …
 
+import 'package:intl/intl.dart';
+
 import 'package:erp_app/approvals/model/approval_hub_model.dart';
 import 'package:erp_app/approvals/model/decision_input_model.dart';
 
@@ -84,10 +86,29 @@ class ApprovalFactModel {
     this.strong = false,
   });
 
+  /// The server sends money as "3980.0000" and dates as "2026-12-02".
+  static String _shown(String value, String? type) {
+    if (type == 'date') {
+      final d = DateTime.tryParse(value);
+      return d == null ? value : DateFormat('dd MMM yyyy').format(d);
+    }
+    final number = double.tryParse(value);
+    final money = type == 'money' || RegExp(r'^-?\d+\.\d{4}$').hasMatch(value);
+    if (number == null || !money) return value;
+    return NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '₹',
+      decimalDigits: number == number.roundToDouble() ? 0 : 2,
+    ).format(number);
+  }
+
   factory ApprovalFactModel.fromJson(Map<String, dynamic> json) =>
       ApprovalFactModel(
         label: json['label']?.toString() ?? '',
-        value: json['value']?.toString() ?? '',
+        value: _shown(
+          json['value']?.toString() ?? '',
+          json['type']?.toString(),
+        ),
         type: json['type']?.toString(),
         strong: json['strong'] == true,
       );
@@ -143,6 +164,38 @@ class ApprovalTrailStepModel {
         on: DateTime.tryParse(json['on']?.toString() ?? ''),
         via: json['via']?.toString() ?? '',
         note: json['note']?.toString() ?? '',
+      );
+}
+
+/// One past event of an approval (`history` of `approvals/get`).
+class ApprovalHistoryModel {
+  final String action;
+  final String by;
+  final DateTime? on;
+  final String note;
+  final String step;
+  final String via;
+  final int round;
+
+  const ApprovalHistoryModel({
+    required this.action,
+    required this.by,
+    required this.on,
+    required this.note,
+    required this.step,
+    required this.via,
+    required this.round,
+  });
+
+  factory ApprovalHistoryModel.fromJson(Map<String, dynamic> json) =>
+      ApprovalHistoryModel(
+        action: json['action']?.toString() ?? '',
+        by: json['by']?.toString() ?? '',
+        on: DateTime.tryParse(json['on']?.toString() ?? '')?.toLocal(),
+        note: json['note']?.toString() ?? '',
+        step: json['step']?.toString() ?? '',
+        via: json['via']?.toString() ?? '',
+        round: int.tryParse(json['round']?.toString() ?? '') ?? 1,
       );
 }
 
@@ -298,6 +351,7 @@ class ApprovalDetailModel {
   final List<ApprovalLineModel> lines;
   final List<ApprovalChangeModel> changes;
   final List<ApprovalTrailStepModel> trail;
+  final List<ApprovalHistoryModel> history;
   final DecisionInputModel? decisionInput;
 
   const ApprovalDetailModel({
@@ -311,6 +365,7 @@ class ApprovalDetailModel {
     required this.lines,
     required this.changes,
     required this.trail,
+    this.history = const [],
     this.decisionInput,
   });
 
@@ -373,6 +428,11 @@ class ApprovalDetailModel {
         for (final t in json['trail'] as List? ?? const [])
           if (t is Map)
             ApprovalTrailStepModel.fromJson(Map<String, dynamic>.from(t)),
+      ],
+      history: [
+        for (final h in json['history'] as List? ?? const [])
+          if (h is Map)
+            ApprovalHistoryModel.fromJson(Map<String, dynamic>.from(h)),
       ],
       decisionInput: json['decisionInput'] is Map
           ? DecisionInputModel.fromJson(

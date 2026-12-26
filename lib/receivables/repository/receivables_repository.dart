@@ -227,7 +227,7 @@ class ReceivablesRepository {
   /// The bills can end with an "Advance / on account" line that repeats amounts
   /// already listed. It is left out only when the rows then add up to the
   /// server's own balance for the party, and do not with it.
-  static List<Map<String, dynamic>> _withoutRepeat(
+  static List<Map<String, dynamic>> withoutRepeat(
     Map<String, dynamic> res,
     String side,
   ) {
@@ -289,7 +289,7 @@ class ReceivablesRepository {
         : res['subtitle']?.toString().trim() ?? '';
 
     final bills = <ReceivableResult>[];
-    for (final row in _withoutRepeat(res, side)) {
+    for (final row in withoutRepeat(res, side)) {
       final billNo = _pickStr(row, const [
         'billNo',
         'invoiceNo',

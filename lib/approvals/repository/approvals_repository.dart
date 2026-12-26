@@ -32,29 +32,47 @@ class ApprovalsRepository {
       _company,
       auth: true,
     );
+    // The dashboard lists only some of the waiting documents, so amounts added
+    // from it fall short. The rest are read from the "mine" list.
+    final counts = json['counts'];
+    final mine = counts is Map ? int.tryParse('${counts['mine']}') ?? 0 : 0;
+    final listed = (json['waitingOnMe'] as List?)?.length ?? 0;
+    if (mine > listed) {
+      try {
+        final all = await _allPages('mine', ''); // every type
+        return ApprovalHubModel.fromDashboardJson({
+          ...json,
+          'waitingOnMe': all,
+        });
+      } on ApiException {
+        // The counts still stand; only the amounts stay partial.
+      }
+    }
     return ApprovalHubModel.fromDashboardJson(json);
   }
 
-  /// Fetches "Waiting on me" (`mine`) and "Approved / Rejected" (`history`) for an entity type.
-  Future<List<ApprovalDocumentModel>> getDocuments(String entityType) async {
-    final results = await Future.wait([
-      _allPages('mine', entityType),
-      _allPages('history', entityType),
-    ]);
-
+  /// Fetches "Waiting on me" (`mine`) and "Approved / Rejected" (`history`) for
+  /// an entity type. History can be many pages, so the waiting ones are handed to
+  /// [onWaiting] as soon as they arrive.
+  Future<List<ApprovalDocumentModel>> getDocuments(
+    String entityType, {
+    void Function(List<ApprovalDocumentModel> waiting)? onWaiting,
+  }) async {
     final seen = <String>{};
     final out = <ApprovalDocumentModel>[];
-    for (final res in results) {
+    void add(List<dynamic> res) {
       for (final raw in res) {
         if (raw is! Map) continue;
         final doc = ApprovalDocumentModel.fromApiItem(
           Map<String, dynamic>.from(raw),
         );
-        if (doc.id.isNotEmpty && seen.add(doc.id)) {
-          out.add(doc);
-        }
+        if (doc.id.isNotEmpty && seen.add(doc.id)) out.add(doc);
       }
     }
+
+    add(await _allPages('mine', entityType));
+    onWaiting?.call(List.of(out));
+    add(await _allPages('history', entityType));
     return out;
   }
 

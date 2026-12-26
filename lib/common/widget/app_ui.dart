@@ -377,13 +377,14 @@ class KpiCard extends StatelessWidget {
 /// KPI label: 10.5 px, bold, upper case.
 class KpiLabel extends StatelessWidget {
   final String text;
+  final int maxLines;
 
-  const KpiLabel(this.text, {super.key});
+  const KpiLabel(this.text, {super.key, this.maxLines = 1});
 
   @override
   Widget build(BuildContext context) => Text(
     text.toUpperCase(),
-    maxLines: 1,
+    maxLines: maxLines,
     overflow: TextOverflow.ellipsis,
     style: AppBrand.of(context).font(
       size: 10.5,

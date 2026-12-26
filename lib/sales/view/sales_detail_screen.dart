@@ -2,6 +2,7 @@
 // sales_detail_screen.dart — the Denim app's Sales screen (colours follow the theme, static data).
 
 // ignore_for_file: file_names, prefer_const_constructors, prefer_const_literals_to_create_immutables
+import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
@@ -314,13 +315,13 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
         body: Column(
           children: [
             SizedBox(
-              height: 158, // Fixed height for header + date selector with clean spacing
+              height: 158 + headerInset(context), // Fixed height for header + date selector with clean spacing
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   // Header Background (10% 7A6BFF) — matches Dashboard
                   Container(
-                    height: 133,
+                    height: 133 + headerInset(context),
                     decoration: BoxDecoration(
                       color: kBrandColor.withOpacity(0.10),
                       borderRadius: BorderRadius.only(
@@ -330,13 +331,13 @@ class _SalesDetailScreenState extends State<SalesDetailScreen>
                     ),
                   ),
                   Positioned(
-                    top: 45,
+                    top: 45 + headerInset(context),
                     left: 0,
                     right: 0,
                     child: _buildCustomAppBar(),
                   ),
                   Positioned(
-                    top: 108,
+                    top: 108 + headerInset(context),
                     left: 0,
                     right: 0,
                     child: _buildModernDateSelector(),

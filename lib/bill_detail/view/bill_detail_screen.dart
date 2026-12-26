@@ -98,6 +98,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           );
           setState(() {
             _items = items;
+            _documentTotal = double.tryParse('${data['total']}');
             _isLoading = false;
           });
           return;
@@ -141,16 +142,22 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   }
 
   // ── Totals ────────────────────────────────────────────────────────────────
+  /// As the server states it; null when only the lines can say.
+  double? _documentTotal;
+
+  Iterable<BillDetailItemModel> get _counted =>
+      _items.where((i) => !i.creditSide);
   double get _grossTotal =>
-      _items.fold(0, (s, i) => s + (double.tryParse(i.netAmt) ?? 0));
+      _documentTotal ??
+      _counted.fold(0, (s, i) => s + (double.tryParse(i.netAmt) ?? 0));
   double get _netTotal =>
-      _items.fold(0, (s, i) => s + (double.tryParse(i.taxableValue) ?? 0));
+      _counted.fold(0, (s, i) => s + (double.tryParse(i.taxableValue) ?? 0));
   double get _sgstTotal =>
-      _items.fold(0, (s, i) => s + (double.tryParse(i.sgstAmt) ?? 0));
+      _counted.fold(0, (s, i) => s + (double.tryParse(i.sgstAmt) ?? 0));
   double get _cgstTotal =>
-      _items.fold(0, (s, i) => s + (double.tryParse(i.cgstAmt) ?? 0));
+      _counted.fold(0, (s, i) => s + (double.tryParse(i.cgstAmt) ?? 0));
   double get _igstTotal =>
-      _items.fold(0, (s, i) => s + (double.tryParse(i.igstAmt) ?? 0));
+      _counted.fold(0, (s, i) => s + (double.tryParse(i.igstAmt) ?? 0));
 
   String _format(double amt) {
     return amt.toFormattedCurrency();

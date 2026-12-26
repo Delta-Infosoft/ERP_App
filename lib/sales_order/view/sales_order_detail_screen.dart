@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // sales_order_detail_screen.dart — the Denim app's Sales Order screen (colours follow the theme, static data).
 
+import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
@@ -301,13 +302,17 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
           children: [
             // FIXED HEADER SECTION
             SizedBox(
-              height: 158, // Standardized height for the fixed header
+              height:
+                  158 +
+                  headerInset(
+                    context,
+                  ), // Standardized height for the fixed header
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   // Header Background (10% 7A6BFF) — matches Dashboard
                   Container(
-                    height: 133,
+                    height: 133 + headerInset(context),
                     decoration: BoxDecoration(
                       color: kBrandColor.withOpacity(0.10),
                       borderRadius: BorderRadius.only(
@@ -317,13 +322,17 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                     ),
                   ),
                   Positioned(
-                    top: 45,
+                    top: 45 + headerInset(context),
                     left: 0,
                     right: 0,
                     child: _buildCustomAppBar(),
                   ),
                   Positioned(
-                    top: 98, // Shifted down slightly to align the taller field
+                    top:
+                        98 +
+                        headerInset(
+                          context,
+                        ), // Shifted down slightly to align the taller field
                     left: 0,
                     right: 0,
                     child: _buildModernDateSelector(),

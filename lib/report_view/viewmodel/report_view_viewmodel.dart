@@ -30,7 +30,8 @@ class ReportViewViewModel extends GetxController {
     ReportViewRepository? repository,
   }) : title = title.obs,
        reportMeta = Rxn<ReportItemModel>(reportMeta),
-       _repository = repository ?? ReportViewRepository() {
+       _repository = repository ?? ReportViewRepository(),
+       _openedWithFilters = initialFilters?.isNotEmpty ?? false {
     if (initialFilters != null && initialFilters.isNotEmpty) {
       filters.assignAll(initialFilters);
     } else if (reportMeta != null) {
@@ -46,6 +47,7 @@ class ReportViewViewModel extends GetxController {
   final String companyId;
   final String fiscalYearId;
   final ReportViewRepository _repository;
+  final bool _openedWithFilters;
 
   final RxString title;
   final Rxn<ReportItemModel> reportMeta;
@@ -69,8 +71,56 @@ class ReportViewViewModel extends GetxController {
     0,
   ).obs;
 
-  String get periodText =>
-      '${AmountFormat.shortDate(periodStart.value)} - ${AmountFormat.shortDate(periodEnd.value)}';
+  /// The period the figures on screen cover, as the server states it: sent no
+  /// dates, it answers some reports for the whole year. The date bar's own
+  /// dates show while loading, and when the answer names none.
+  String get periodText {
+    final keys = {for (final f in filterFields) f.key};
+    final asOnOnly =
+        keys.contains('asOnDate') &&
+        !keys.contains('fromDate') &&
+        !keys.contains('toDate');
+    final own = asOnOnly
+        ? 'As on ${AmountFormat.shortDate(periodEnd.value)}'
+        : '${AmountFormat.shortDate(periodStart.value)} - ${AmountFormat.shortDate(periodEnd.value)}';
+    final answered = response.value?.subtitle ?? '';
+    if (isLoading.value) return own;
+    return answeredPeriod(answered) ?? own;
+  }
+
+  /// Reads "1 Apr 2026 to 31 Mar 2027", "as on 24 Dec 2026", "up to
+  /// 24 Dec 2026" or "as on today" off the start of a report's subtitle.
+  static String? answeredPeriod(String subtitle) {
+    if (subtitle.toLowerCase().startsWith('as on today')) {
+      return 'As on ${AmountFormat.shortDate(DateTime.now())}';
+    }
+    const day = r'(\d{1,2}) ([A-Z][a-z]{2})[a-z]* (\d{4})';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    String? short(RegExpMatch m, int at) {
+      final month = months.indexOf(m[at + 1]!) + 1;
+      if (month == 0) return null;
+      return AmountFormat.shortDate(
+        DateTime(int.parse(m[at + 2]!), month, int.parse(m[at]!)),
+      );
+    }
+
+    final range = RegExp('^$day to $day').firstMatch(subtitle);
+    if (range != null) {
+      final from = short(range, 1);
+      final to = short(range, 4);
+      return from == null || to == null ? null : '$from - $to';
+    }
+    final single = RegExp(
+      '^(as on|up to) $day',
+      caseSensitive: false,
+    ).firstMatch(subtitle);
+    final date = single == null ? null : short(single, 2);
+    if (date == null) return null;
+    return single![1]!.toLowerCase() == 'as on' ? 'As on $date' : 'Up to $date';
+  }
 
   List<ReportPresetModel> get presets => reportMeta.value?.presets ?? const [];
   List<EntryFormFieldModel> get filterFields =>
@@ -86,6 +136,9 @@ class ReportViewViewModel extends GetxController {
   }
 
   int _loads = 0;
+
+  /// The list for a missing required choice opens by itself only once.
+  bool askedForRecord = false;
 
   @override
   void onInit() {
@@ -144,8 +197,76 @@ class ReportViewViewModel extends GetxController {
   static String _ymd(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+  /// With no date chosen the server answers for the financial year up to
+  /// today, so the date bar says that from the start. The ledger statement and
+  /// the day book send the bar's own dates, which stay on the current month.
+  void _showDefaultPeriod() {
+    if (id == 'ledger_statement' || id == 'day_book') return;
+    final asOn = DateTime.tryParse(filters['asOnDate']?.toString() ?? '');
+    if (asOn != null) {
+      periodEnd.value = asOn;
+      return;
+    }
+    if (filters.containsKey('fromDate') || filters.containsKey('toDate')) {
+      return;
+    }
+    final now = DateTime.now();
+    // The year's name ("2026-27") says when it began, on 1 April.
+    final year =
+        int.tryParse(PrefConfig.finYearName.split('-').first.trim()) ??
+        (now.month >= 4 ? now.year : now.year - 1);
+    final start = DateTime(year, 4);
+    final yearEnd = DateTime(year + 1, 3, 31);
+    var end = DateTime(now.year, now.month, now.day);
+    if (end.isAfter(yearEnd)) end = yearEnd;
+    if (end.isBefore(start)) end = start;
+    periodStart.value = start;
+    periodEnd.value = end;
+  }
+
+  bool _openingTabChosen = false;
+
+  bool _shows(ReportPresetModel p) => p.filters.entries.every(
+    (e) => filters[e.key]?.toString() == e.value?.toString(),
+  );
+
+  /// The tab whose filters are on screen, the most exact one first.
+  ReportPresetModel? get _matchingPreset {
+    ReportPresetModel? best;
+    for (final p in presets) {
+      if (p.filters.isEmpty || !_shows(p)) continue;
+      if (best == null || p.filters.length > best.filters.length) best = p;
+    }
+    return best;
+  }
+
+  /// A report with tabs opens on the first one, highlighted, with its figures.
+  void _chooseOpeningTab() {
+    if (_openingTabChosen || presets.isEmpty) return;
+    _openingTabChosen = true;
+    final first = presets.first;
+    if (_openedWithFilters && filters.isNotEmpty) {
+      // Opened from a row: keep what it asked for.
+      final match = _matchingPreset;
+      if (match != null) {
+        selectedPresetKey.value = match.key;
+        return;
+      }
+      for (final e in first.filters.entries) {
+        filters.putIfAbsent(e.key, () => e.value);
+      }
+      if (_shows(first)) selectedPresetKey.value = first.key;
+    } else {
+      filters.addAll(first.filters);
+      selectedPresetKey.value = first.key;
+    }
+    _syncPeriodFromFilters();
+  }
+
   Future<void> load() async {
     if (isClosed) return;
+    _chooseOpeningTab();
+    _showDefaultPeriod();
     final num = ++_loads;
     final missing = _missingRequired;
     if (missing.isNotEmpty) {
@@ -164,6 +285,15 @@ class ReportViewViewModel extends GetxController {
     if (id == 'ledger_statement' || id == 'day_book') {
       filters.putIfAbsent('fromDate', () => _ymd(periodStart.value));
       filters.putIfAbsent('toDate', () => _ymd(periodEnd.value));
+    }
+    // Like the web, the pending order reports open on every order still open:
+    // the chosen financial year up to today, written on the date bar.
+    if (id.startsWith('pending_') &&
+        filterFields.any((f) => f.key == 'fromDate') &&
+        !filters.containsKey('fromDate') &&
+        !filters.containsKey('toDate')) {
+      filters['fromDate'] = _ymd(periodStart.value);
+      filters['toDate'] = _ymd(periodEnd.value);
     }
     isLoading.value = true;
     errorMessage.value = '';
@@ -192,7 +322,12 @@ class ReportViewViewModel extends GetxController {
 
   void applyPreset(ReportPresetModel preset) {
     selectedPresetKey.value = preset.key;
-    filters.assignAll(preset.filters);
+    // A date already chosen stays when the tab changes.
+    filters.assignAll({
+      for (final k in const ['fromDate', 'toDate', 'asOnDate'])
+        if (filters[k] != null) k: filters[k],
+      ...preset.filters,
+    });
     filterLabels.clear();
     _syncPeriodFromFilters();
     load();
@@ -202,17 +337,26 @@ class ReportViewViewModel extends GetxController {
     Map<String, dynamic> nextFilters,
     Map<String, String> nextLabels,
   ) {
-    selectedPresetKey.value = '';
     filters.assignAll(nextFilters);
     filterLabels.assignAll(nextLabels);
+    // Cleared filters go back to the opening tab.
+    if (nextFilters.isEmpty) _openingTabChosen = false;
+    final current = presets.firstWhereOrNull(
+      (p) => p.key == selectedPresetKey.value,
+    );
+    selectedPresetKey.value =
+        current != null && nextFilters.isNotEmpty && _shows(current)
+        ? current.key
+        : _matchingPreset?.key ?? '';
     _syncPeriodFromFilters();
     load();
   }
 
   void _shift(int months) {
+    // From the month the period ends in: a whole year steps to last month.
     final nextStart = DateTime(
-      periodStart.value.year,
-      periodStart.value.month + months,
+      periodEnd.value.year,
+      periodEnd.value.month + months,
       1,
     );
     final nextEnd = DateTime(nextStart.year, nextStart.month + 1, 0);

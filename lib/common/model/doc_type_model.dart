@@ -90,12 +90,45 @@ class DocTypeModel {
     ),
   };
 
+  /// Types with no entry above arrive as the server's name ("VendorApplication").
+  /// They are shown with spaces, and by a short code where one fits a card.
+  static String _spaced(String code) =>
+      code.replaceAllMapped(RegExp('([a-z])([A-Z])'), (m) => '${m[1]} ${m[2]}');
+
+  /// Master records that can wait for approval. Kept apart from [all], which
+  /// holds the forms of the app.
+  static const Map<String, DocTypeModel> _masters = {
+    'Ledger': DocTypeModel(
+      code: 'Ledger',
+      short: 'Ledger',
+      name: 'Ledger / Party',
+      soft: Color(0xFFF2FAF9),
+      line: Color(0xFFC9E9E5),
+      desc: '',
+      icon: AppIcons.ledger,
+      bg: Color(0xFFE2F4F1),
+      fg: Color(0xFF0F766E),
+    ),
+    'VendorApplication': DocTypeModel(
+      code: 'Vendor',
+      short: 'Vendor',
+      name: 'Vendor Application',
+      soft: Color(0xFFFDF5F8),
+      line: Color(0xFFF7D5E2),
+      desc: '',
+      icon: AppIcons.users,
+      bg: Color(0xFFFCE8F0),
+      fg: Color(0xFFBE185D),
+    ),
+  };
+
   static DocTypeModel of(String code) =>
       all[code] ??
+      _masters[code] ??
       DocTypeModel(
-        code: code,
-        name: code,
-        short: code,
+        code: _spaced(code),
+        name: _spaced(code),
+        short: _spaced(code),
         soft: const Color(0xFFFFFFFF),
         line: const Color(0xFFE4E8EC),
         desc: '',

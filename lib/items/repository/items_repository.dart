@@ -96,7 +96,12 @@ class ItemsRepository {
       'label',
     ]);
     if (name.isEmpty) name = column('text', const []);
-    final qty = column('qty', const ['closing', 'stock', 'hand', 'qty']);
+    // The quantity held goes by its own key first: "Minimum" is keyed minStock
+    // and must never be read as the stock.
+    var qty = first(['qty', 'closing', 'closingQty', 'inHand']);
+    if (qty.isEmpty) {
+      qty = column('qty', const ['closing', 'hand', 'qty', 'stock']);
+    }
     final value = column('money', const ['value', 'amount']);
     final unit = first(['unit', 'uom']);
     // Group and category rows give how many items they hold, not a quantity.

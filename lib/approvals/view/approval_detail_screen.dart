@@ -10,6 +10,7 @@ import 'package:erp_app/approvals/model/decision_input_model.dart';
 import 'package:erp_app/approvals/view/widget/decision_input_card.dart';
 import 'package:erp_app/approvals/viewmodel/decision_form.dart';
 import 'package:erp_app/approvals/view/widget/approval_doc_card.dart';
+import 'package:erp_app/approvals/view/widget/approval_history_card.dart';
 import 'package:erp_app/approvals/view/widget/approval_status_badge.dart';
 import 'package:erp_app/approvals/view/widget/approval_timeline.dart';
 import 'package:erp_app/approvals/view/widget/reject_reason_sheet.dart';
@@ -88,6 +89,8 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
       final canReject = detail != null ? detail.canReject : _vm.canApprove;
       final viewOnly = doc.isPending && !hasActions;
       final form = hasActions && canApprove ? _formFor(input) : null;
+      // A ledger is a record: it has no supplier and no amount.
+      final isLedger = doc.entityType == 'Ledger';
       String money(double v) => d.hasRate ? AmountFormat.inr(v) : '—';
 
       Future<void> reject() async {
@@ -141,7 +144,7 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                party,
+                                isLedger ? doc.entityLabel : party,
                                 style: b.font(size: 13, color: b.textMuted),
                               ),
                             ),
@@ -150,23 +153,26 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          doc.party,
+                          isLedger && doc.party.isEmpty ? doc.no : doc.party,
                           style: b.font(size: 16, weight: FontWeight.w700),
                         ),
-                        const SizedBox(height: 4),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            money(doc.grandTotal),
-                            maxLines: 1,
-                            style: b.font(
-                              size: 26,
-                              weight: FontWeight.w800,
-                              letterSpacing: -0.4,
+                        if (!isLedger &&
+                            doc.entityType != 'VendorApplication') ...[
+                          const SizedBox(height: 4),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              money(doc.grandTotal),
+                              maxLines: 1,
+                              style: b.font(
+                                size: 26,
+                                weight: FontWeight.w800,
+                                letterSpacing: -0.4,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                         const SizedBox(height: 6),
                         Text(
                           lines.isNotEmpty
@@ -324,7 +330,9 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
                         ],
                       ),
                     ),
-                  ] else if (lines.isNotEmpty) ...[
+                    // An indent carries quantities only: no money to total.
+                  ] else if (lines.isNotEmpty &&
+                      DocTypeModel.of(doc.code).hasRate) ...[
                     const SizedBox(height: 2),
                     TotalsCard(
                       subTotal: money(doc.subTotal),
@@ -339,6 +347,11 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
                         ? _apiTrail(detail.trail)
                         : _trail(doc, canApprove),
                   ),
+                  if (detail != null &&
+                      ApprovalHistoryCard.hasStory(detail.history)) ...[
+                    const SizedBox(height: 12),
+                    ApprovalHistoryCard(history: detail.history),
+                  ],
                 ],
               ),
             ),

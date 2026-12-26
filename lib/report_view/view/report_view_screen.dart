@@ -80,12 +80,16 @@ class ReportViewScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              bottom: PeriodBar(
-                text: vm.periodText,
-                onPrevious: vm.previousPeriod,
-                onNext: vm.nextPeriod,
-                onPick: () => vm.pickPeriod(context),
-              ),
+              // A report with no date filter ignores any dates, so it gets no
+              // date bar.
+              bottom: vm.reportMeta.value == null || vm.supportsPeriod
+                  ? PeriodBar(
+                      text: vm.periodText,
+                      onPrevious: vm.previousPeriod,
+                      onNext: vm.nextPeriod,
+                      onPick: () => vm.pickPeriod(context),
+                    )
+                  : null,
             ),
           ),
           Expanded(
@@ -96,6 +100,14 @@ class ReportViewScreen extends StatelessWidget {
               }
               if (vm.errorMessage.value.isNotEmpty && res == null) {
                 final pick = vm.needsFilters.value ? vm.missingRecord : null;
+                // The report cannot run without it: ask at once. If the list
+                // is closed without a choice, the button below opens it again.
+                if (pick != null && !vm.askedForRecord) {
+                  vm.askedForRecord = true;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (context.mounted) _pickRecord(context, vm, pick);
+                  });
+                }
                 return Align(
                   alignment: Alignment.topCenter,
                   child: SingleChildScrollView(
@@ -155,7 +167,10 @@ class ReportViewScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  if (res.subtitle.isNotEmpty) ...[
+                  // The cash and bank books list every account here, after
+                  // the dates the date bar already shows.
+                  if (res.subtitle.isNotEmpty &&
+                      vm.id != 'cash_bank_position') ...[
                     Text(
                       res.subtitle,
                       style: b.font(size: 12, color: b.textMuted),
@@ -306,7 +321,7 @@ class _ReportKpiCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          KpiLabel(k.label),
+          KpiLabel(k.label, maxLines: 2),
           const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -339,15 +354,21 @@ class _ReportChartCard extends StatelessWidget {
     if (chart.points.isEmpty) return const SizedBox.shrink();
 
     final maxVal = chart.points.fold<double>(0.01, (m, p) {
-      final v = p.values.isNotEmpty ? (p.values.first ?? 0).abs() : 0.0;
-      return math.max(m, v);
+      var top = m;
+      for (final v in p.values) {
+        top = math.max(top, (v ?? 0).abs());
+      }
+      return top;
     });
+    // Charts such as "Money in and out" carry one value per series.
+    final grouped = chart.series.length > 1;
 
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(chart.title, style: b.font(size: 15, weight: FontWeight.w700)),
+          if (grouped) ...[const SizedBox(height: 8), _key(b)],
           const SizedBox(height: 12),
           if (chart.type == 'hbar' || chart.type == 'doughnut')
             for (var i = 0; i < chart.points.length; i++) ...[
@@ -355,40 +376,31 @@ class _ReportChartCard extends StatelessWidget {
               Builder(
                 builder: (_) {
                   final p = chart.points[i];
-                  final v = p.values.isNotEmpty ? (p.values.first ?? 0) : 0.0;
-                  final frac = (v.abs() / maxVal).clamp(0.0, 1.0);
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              p.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: b.font(size: 12),
+                      if (!grouped)
+                        ..._hbar(
+                          b,
+                          p.label,
+                          p.values.isNotEmpty ? (p.values.first ?? 0) : 0.0,
+                          maxVal,
+                          AppColors.split[i % AppColors.split.length],
+                        )
+                      else ...[
+                        Text(p.label, style: b.font(size: 12)),
+                        for (var s = 0; s < chart.series.length; s++)
+                          if (s < p.values.length && p.values[s] != null) ...[
+                            const SizedBox(height: 4),
+                            ..._hbar(
+                              b,
+                              chart.series[s],
+                              p.values[s]!,
+                              maxVal,
+                              _seriesColor(b, s),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            AmountFormat.short(v),
-                            style: b.font(size: 12, weight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: frac,
-                          minHeight: 7,
-                          backgroundColor: b.track,
-                          valueColor: AlwaysStoppedAnimation(
-                            AppColors.split[i % AppColors.split.length],
-                          ),
-                        ),
-                      ),
+                          ],
+                      ],
                     ],
                   );
                 },
@@ -428,30 +440,103 @@ class _ReportChartCard extends StatelessWidget {
     );
   }
 
+  static Color _seriesColor(AppBrand b, int s) =>
+      s == 0 ? b.brand : AppColors.split[(s + 1) % AppColors.split.length];
+
+  /// Which colour is which series.
+  Widget _key(AppBrand b) => Wrap(
+    spacing: 14,
+    runSpacing: 4,
+    children: [
+      for (var s = 0; s < chart.series.length; s++)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: _seriesColor(b, s),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(chart.series[s], style: b.font(size: 12, color: b.textMuted)),
+          ],
+        ),
+    ],
+  );
+
+  List<Widget> _hbar(
+    AppBrand b,
+    String label,
+    double v,
+    double maxVal,
+    Color color,
+  ) => [
+    Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: b.font(size: 12),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          AmountFormat.short(v),
+          style: b.font(size: 12, weight: FontWeight.w600),
+        ),
+      ],
+    ),
+    const SizedBox(height: 4),
+    ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: LinearProgressIndicator(
+        value: (v.abs() / maxVal).clamp(0.0, 1.0),
+        minHeight: 7,
+        backgroundColor: b.track,
+        valueColor: AlwaysStoppedAnimation(color),
+      ),
+    ),
+  ];
+
   Widget _bar(AppBrand b, int i, double maxVal) => Builder(
     builder: (_) {
       final p = chart.points[i];
-      final v = p.values.isNotEmpty ? p.values.first : null;
-      final frac = v == null ? 0.04 : (v.abs() / maxVal).clamp(0.04, 1.0);
+      final count = math.max(1, chart.series.length);
       return Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           Expanded(
             child: LayoutBuilder(
-              builder: (_, box) => Align(
-                alignment: Alignment.bottomCenter,
-                child: Container(
-                  width: math.min(20, box.maxWidth),
-                  height: box.maxHeight * frac,
-                  decoration: BoxDecoration(
-                    color: v == null ? b.chartEmpty : b.brand,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(6),
-                      bottom: Radius.circular(2),
+              builder: (_, box) {
+                Widget column(int s) {
+                  final v = s < p.values.length ? p.values[s] : null;
+                  final frac = v == null
+                      ? 0.04
+                      : (v.abs() / maxVal).clamp(0.04, 1.0);
+                  return Container(
+                    width: math.min(20 / count, box.maxWidth / count),
+                    height: box.maxHeight * frac,
+                    decoration: BoxDecoration(
+                      color: v == null ? b.chartEmpty : _seriesColor(b, s),
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(6),
+                        bottom: Radius.circular(2),
+                      ),
                     ),
-                  ),
-                ),
-              ),
+                  );
+                }
+
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [for (var s = 0; s < count; s++) column(s)],
+                );
+              },
             ),
           ),
           const SizedBox(height: 6),
@@ -873,7 +958,11 @@ Future<void> _pickRecord(
   );
   if (rec == null) return;
   vm.applyFilters(
-    {...vm.filters, field.key: rec.id},
+    // A filter that takes several (such as parties) is read only as a list.
+    {
+      ...vm.filters,
+      field.key: field.many ? [rec.id] : rec.id,
+    },
     {...vm.filterLabels, field.key: rec.name},
   );
 }
@@ -1073,7 +1162,7 @@ class _ReportFilterSheetState extends State<_ReportFilterSheet> {
             );
             if (rec != null) {
               setState(() {
-                _draft[f.key] = rec.id;
+                _draft[f.key] = f.many ? [rec.id] : rec.id;
                 _labels[f.key] = rec.name;
               });
             }

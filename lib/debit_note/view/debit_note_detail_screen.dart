@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // debit_note_detail_screen.dart — the Denim app's DebitNoteDetailScreen (colours follow the theme, static data).
 
+import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
@@ -311,13 +312,13 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
           children: [
             // FIXED HEADER SECTION
             SizedBox(
-              height: 158, // Fixed height for header + date selector with clean spacing
+              height: 158 + headerInset(context), // Fixed height for header + date selector with clean spacing
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   // Header Background (10% 7A6BFF) — matches Dashboard
                   Container(
-                    height: 133,
+                    height: 133 + headerInset(context),
                     decoration: BoxDecoration(
                       color: kBrandColor.withOpacity(0.10),
                       borderRadius: BorderRadius.only(
@@ -327,7 +328,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                     ),
                   ),
                   Positioned(
-                    top: 45,
+                    top: 45 + headerInset(context),
                     left: 0,
                     right: 0,
                     child: Padding(
@@ -614,7 +615,7 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                   ),
                   // Floating Date Selector Centered
                   Positioned(
-                    top: 108,
+                    top: 108 + headerInset(context),
                     left: 0,
                     right: 0,
                     child: Container(

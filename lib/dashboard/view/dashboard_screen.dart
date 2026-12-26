@@ -137,8 +137,6 @@ class DashboardScreen extends StatelessWidget {
                       children: [
                         SectionHeader(
                           title: 'Approvals',
-                          subtitle:
-                              '${hub!.totalPending} pending · ${AmountFormat.short(hub.totalValue)}',
                           action: 'View all',
                           onAction: vm.goApprovals,
                         ),

@@ -109,6 +109,9 @@ class BillDetailRepository {
         'gross',
         'debit',
         'credit',
+        // A receipt, payment or journal line: one side or the other.
+        'dr',
+        'cr',
       ], '0');
       final cgst = _num(r, const ['cgst', 'cgstAmt'], '0');
       final sgst = _num(r, const ['sgst', 'sgstAmt'], '0');
@@ -138,6 +141,7 @@ class BillDetailRepository {
         'IGSTAmt': igst,
         'CessAmt': _num(r, const ['cess', 'cessAmt'], '0'),
         'NetAmt': net,
+        'CreditSide': _num(r, const ['cr'], '').isNotEmpty,
         'Description': _str(r, const ['narration', 'description', 'remarks']),
         'LgrName': partyName,
         'VchrNo': voucherNo,
@@ -146,7 +150,13 @@ class BillDetailRepository {
       });
     }
 
-    return {'status': '200', 'result': mapped};
+    return {
+      'status': '200',
+      'result': mapped,
+      // The document's own total, round-off included. A foreign one is left to
+      // its lines, which may be in another currency.
+      if (doc['foreignCurrency'] != true) 'total': doc['amount'],
+    };
   }
 
   /// Fetches a short-lived download URL for a document attachment (`documents/attachment`).
