@@ -4,6 +4,7 @@
 import 'package:erp_app/scope/repository/scope_repository.dart';
 import 'package:erp_app/CONSTANT/API_URL.dart';
 import 'package:erp_app/CONSTANT/api_client.dart';
+import 'package:erp_app/dashboard/model/dashboard_model.dart';
 import 'package:erp_app/dashboard/repository/dashboard_repository.dart';
 import 'package:erp_app/reports/model/analytics_model.dart';
 import 'package:erp_app/reports/model/report_group_model.dart';
@@ -102,6 +103,7 @@ class ReportsRepository {
     ];
 
     final figures = <String, double>{};
+    HomeFigureModel? sales;
     if (keys.isNotEmpty) {
       try {
         final res = await _api.post(ApiUrl.home, {
@@ -115,13 +117,16 @@ class ReportsRepository {
           if (f is! Map) continue;
           final v = double.tryParse(f['value']?.toString() ?? '');
           if (v != null) figures['${f['key']}'] = v;
+          if ('${f['key']}' == salesKey) {
+            sales = HomeFigureModel.fromJson(Map<String, dynamic>.from(f));
+          }
         }
       } on ApiException {
         // Leave figures empty if home call fails; analytics still shows safely.
       }
     }
 
-    double? prevSales;
+    HomeFigureModel? prevSales;
     if (salesKey != null) {
       try {
         final prevFrom = DateTime(from.year, from.month - 1);
@@ -135,7 +140,9 @@ class ReportsRepository {
         }, auth: true);
         final first = (res['figures'] as List?)?.firstOrNull;
         if (first is Map) {
-          prevSales = double.tryParse(first['value']?.toString() ?? '');
+          prevSales = HomeFigureModel.fromJson(
+            Map<String, dynamic>.from(first),
+          );
         }
       } on ApiException {
         prevSales = null;
@@ -144,21 +151,11 @@ class ReportsRepository {
 
     final kpis = <AnalyticsKpiModel>[];
     if (salesKey != null && figures.containsKey(salesKey)) {
-      final now = figures[salesKey]!;
-      final pct = (prevSales != null && prevSales > 0)
-          ? (now - prevSales) / prevSales * 100
-          : null;
       kpis.add(
-        AnalyticsKpiModel(
-          label: 'Net sales',
-          amount: now,
-          text: '—',
-          delta: pct == null
-              ? 'Selected period'
-              : '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(1)}%',
-          trend: pct == null || pct == 0
-              ? KpiTrend.flat
-              : (pct > 0 ? KpiTrend.up : KpiTrend.down),
+        DashboardRepository.salesKpi(
+          sales,
+          prevSales,
+          noChange: 'Selected period',
         ),
       );
     }
@@ -305,7 +302,7 @@ class ReportsRepository {
 
     return AnalyticsModel(
       kpis: kpis,
-      trendTitle: 'Sales trend',
+      trendTitle: 'Sales trend (with GST)',
       finYear: _finYearName,
       trend: trend,
       topTitle: 'Top receivables',

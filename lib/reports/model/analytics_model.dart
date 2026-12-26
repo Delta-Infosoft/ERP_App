@@ -9,8 +9,10 @@ class AnalyticsKpiModel {
   final String text;
   final String delta;
   final KpiTrend trend; // up = good (green), down = bad (red), flat = grey
+  final String note; // a second figure under the amount; empty for none
 
   AnalyticsKpiModel({
+    this.note = '',
     required this.label,
     required this.amount,
     required this.text,

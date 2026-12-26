@@ -1,6 +1,7 @@
 // ignore_for_file: dead_code, dead_null_aware_expression
 // bill_detail_screen.dart — the Denim app's Bill detail screen (colours follow the theme, static data).
 
+import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/bill_detail/repository/bill_detail_repository.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
@@ -99,6 +100,16 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           setState(() {
             _items = items;
             _documentTotal = double.tryParse('${data['total']}');
+            _amountLabel = data['amountLabel']?.toString() ?? 'Taxable';
+            _serverTotals = [
+              for (final t in data['totals'] as List? ?? const [])
+                if (t is Map && double.tryParse('${t['value']}') != null)
+                  (
+                    label: '${t['label']}',
+                    value: double.parse('${t['value']}'),
+                    strong: t['strong'] == true,
+                  ),
+            ];
             _isLoading = false;
           });
           return;
@@ -144,6 +155,8 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   // ── Totals ────────────────────────────────────────────────────────────────
   /// As the server states it; null when only the lines can say.
   double? _documentTotal;
+  String _amountLabel = 'Taxable';
+  List<({String label, double value, bool strong})> _serverTotals = [];
 
   Iterable<BillDetailItemModel> get _counted =>
       _items.where((i) => !i.creditSide);
@@ -266,7 +279,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
       ),
       actions: [
         // Only PDF icon — opens the bill-level report
-        _appBarPdfButton(),
+        if (kPdfReady) _appBarPdfButton(),
         SizedBox(width: 8),
       ],
     );
@@ -522,24 +535,27 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                     ),
                   ),
                   SizedBox(height: 8),
-                  GestureDetector(
-                    onTap: () => _openItemPdf(item),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: item.hasRptPath
-                            ? Color(0xFFEEF2FF)
-                            : Colors.grey[100],
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        Icons.picture_as_pdf_rounded,
-                        size: 20,
-                        color: item.hasRptPath ? kBrandColor : Colors.grey[400],
+                  if (kPdfReady)
+                    GestureDetector(
+                      onTap: () => _openItemPdf(item),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: item.hasRptPath
+                              ? Color(0xFFEEF2FF)
+                              : Colors.grey[100],
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          Icons.picture_as_pdf_rounded,
+                          size: 20,
+                          color: item.hasRptPath
+                              ? kBrandColor
+                              : Colors.grey[400],
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ],
@@ -551,16 +567,24 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _infoRow('Qty', item.formattedQty),
-              if (widget.regType.toLowerCase().contains('order'))
-                _infoRow('Short Close Qty', item.formattedShortCloseQty),
-              _infoRow('Rate', '₹ ${item.formattedRate}/${item.umSymbolPri}'),
-              _infoRow('Discount(%)', item.formattedDiscount),
+              if (item.side.isEmpty) ...[
+                _infoRow('Qty', item.formattedQty),
+                if (widget.regType.toLowerCase().contains('order'))
+                  _infoRow('Short Close Qty', item.formattedShortCloseQty),
+                _infoRow(
+                  'Rate',
+                  _perUnit(item.formattedRate, item.umSymbolPri),
+                ),
+                _infoRow('Discount(%)', item.formattedDiscount),
+                _infoRow(
+                  'Gr. Rate',
+                  _perUnit(item.formattedGRate, item.umSymbolPri),
+                ),
+              ],
               _infoRow(
-                'Gr. Rate',
-                '₹ ${item.formattedGRate}/${item.umSymbolPri}',
+                item.side.isEmpty ? _amountLabel : item.side,
+                '₹ ${item.formattedTaxableValue}',
               ),
-              _infoRow('Taxable', '₹ ${item.formattedTaxableValue}'),
               if ((double.tryParse(item.cgstAmt) ?? 0) != 0)
                 _infoRow('CGST', '₹ ${item.formattedCgst}'),
               if ((double.tryParse(item.sgstAmt) ?? 0) != 0)
@@ -609,6 +633,10 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     );
   }
 
+  /// A line without a unit shows the rate alone.
+  String _perUnit(String rate, String unit) =>
+      unit.isEmpty ? '₹ $rate' : '₹ $rate/$unit';
+
   Widget _infoRow(String label, String value) {
     return Padding(
       padding: EdgeInsets.only(bottom: 4),
@@ -653,6 +681,24 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
 
   // ── Totals card ───────────────────────────────────────────────────────────
   Widget _totalsCard() {
+    // A foot without a grand total (a voucher's TDS) is not the whole answer.
+    if (_serverTotals.any((t) => t.strong)) {
+      return _card(
+        child: Column(
+          children: [
+            for (final (i, t) in _serverTotals.indexed) ...[
+              if (i > 0) const Divider(height: 20),
+              _totalRow(
+                t.label,
+                '${t.value < 0 ? '- ' : ''}${_format(t.value)}',
+                isBold: t.strong,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     final bool hasItems = _items.isNotEmpty;
 
     final grossTotal = hasItems

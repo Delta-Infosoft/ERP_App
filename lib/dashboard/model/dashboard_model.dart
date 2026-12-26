@@ -167,6 +167,9 @@ class HomeFigureModel {
   final String type;
   final String suffix;
   final String note;
+
+  /// The amount before GST, which the server sends with sales and purchase.
+  final double? taxable;
   final String error;
 
   HomeFigureModel({
@@ -176,6 +179,7 @@ class HomeFigureModel {
     required this.suffix,
     required this.note,
     required this.error,
+    this.taxable,
   });
 
   factory HomeFigureModel.fromJson(Map<String, dynamic> json) =>
@@ -186,5 +190,15 @@ class HomeFigureModel {
         suffix: json['suffix']?.toString() ?? '',
         note: json['note']?.toString() ?? '',
         error: json['error']?.toString() ?? '',
+        taxable: _taxableIn(json['details']),
       );
+
+  static double? _taxableIn(dynamic details) {
+    for (final d in details is List ? details : const []) {
+      if (d is Map && '${d['label']}'.toLowerCase() == 'taxable value') {
+        return double.tryParse('${d['value']}');
+      }
+    }
+    return null;
+  }
 }

@@ -35,7 +35,7 @@ class HomeAnalyticsCard extends StatelessWidget {
                   children: [
                     Text(
                       k.label,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: b.font(size: 12, color: b.textMuted),
                     ),
@@ -51,6 +51,8 @@ class HomeAnalyticsCard extends StatelessWidget {
                         style: b.font(size: 18, weight: FontWeight.w700),
                       ),
                     ),
+                    if (k.note.isNotEmpty)
+                      Text(k.note, style: b.font(size: 11, color: b.textMuted)),
                     const SizedBox(height: 4),
                     StatusBadge(
                       k.delta,

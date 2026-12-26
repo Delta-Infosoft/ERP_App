@@ -148,11 +148,25 @@ class ApprovalsRepository {
   }
 
   /// Fetches printable HTML (or metadata) for an approval request.
-  Future<Map<String, dynamic>> printDocument(
-    String approvalRequestId, {
-    String format = 'html',
-  }) => _api.post(ApiUrl.approvalsPrint, {
-    'approvalRequestId': approvalRequestId,
-    'format': format,
-  }, auth: true);
+  /// The document as a PDF. A server that cannot make one gives [html] instead.
+  Future<({Uint8List? pdf, String html})> printDocument(
+    String approvalRequestId,
+  ) async {
+    Map<String, String> body(String format) => {
+      'approvalRequestId': approvalRequestId,
+      'format': format,
+    };
+    try {
+      final pdf = await _api.postFile(ApiUrl.approvalsPrint, body('pdf'));
+      return (pdf: pdf, html: '');
+    } on ApiException catch (e) {
+      if (e.status != 503) rethrow;
+      final answer = await _api.post(
+        ApiUrl.approvalsPrint,
+        body('html'),
+        auth: true,
+      );
+      return (pdf: null, html: '${answer['html'] ?? ''}');
+    }
+  }
 }

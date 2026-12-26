@@ -126,6 +126,64 @@ class ReportViewViewModel extends GetxController {
   List<EntryFormFieldModel> get filterFields =>
       reportMeta.value?.filters ?? const [];
 
+  /// The filters the user has set, apart from what the date bar shows and what the report or its selected tab sets by itself.
+  List<({String key, String text, bool removable})> get appliedFilters {
+    final list = <({String key, String text, bool removable})>[];
+    for (final f in filterFields) {
+      final value = filters[f.key];
+      // The date bar already shows these three.
+      final onDateBar =
+          supportsPeriod &&
+          const ['fromDate', 'toDate', 'asOnDate'].contains(f.key);
+      if (onDateBar || _isEmpty(value)) continue;
+      final usual = _usualValue(f);
+      if (value.toString() == usual?.toString()) continue;
+      if (f.type == EntryFieldType.yesno && value != true && usual == null) {
+        continue;
+      }
+      final chosen = f.type == EntryFieldType.choice
+          ? f.options
+                .firstWhereOrNull((o) => o.value == value.toString())
+                ?.label
+          : f.type == EntryFieldType.date
+          ? _shortDay(value)
+          : filterLabels[f.key];
+      final text = switch (f.type) {
+        EntryFieldType.yesno => value == true ? f.label : '${f.label}: No',
+        EntryFieldType.record =>
+          chosen == null ? f.label : '${f.label}: $chosen',
+        _ => '${f.label}: ${chosen ?? value}',
+      };
+      list.add((key: f.key, text: text, removable: !f.required));
+    }
+    return list;
+  }
+
+  static String? _shortDay(dynamic value) {
+    final date = DateTime.tryParse(value.toString());
+    return date == null ? null : AmountFormat.shortDate(date);
+  }
+
+  dynamic _usualValue(EntryFormFieldModel f) =>
+      presets
+          .firstWhereOrNull((p) => p.key == selectedPresetKey.value)
+          ?.filters[f.key] ??
+      f.defaultValue;
+
+  /// Puts one filter back to what the report uses by itself.
+  void removeFilter(String key) {
+    final field = filterFields.firstWhereOrNull((f) => f.key == key);
+    if (field == null) return;
+    final next = Map<String, dynamic>.from(filters);
+    final usual = _usualValue(field);
+    if (usual == null) {
+      next.remove(key);
+    } else {
+      next[key] = usual;
+    }
+    applyFilters(next, Map<String, String>.from(filterLabels)..remove(key));
+  }
+
   bool get supportsPeriod {
     final keys = {for (final f in filterFields) f.key};
     return keys.contains('fromDate') ||
@@ -267,7 +325,7 @@ class ReportViewViewModel extends GetxController {
     if (isClosed) return;
     _chooseOpeningTab();
     _showDefaultPeriod();
-    final num = ++_loads;
+    final run = ++_loads;
     final missing = _missingRequired;
     if (missing.isNotEmpty) {
       // Nothing to ask the server yet.
@@ -304,19 +362,23 @@ class ReportViewViewModel extends GetxController {
         report: id,
         filters: Map<String, dynamic>.from(filters),
       );
-      if (num != _loads || isClosed) return;
+      if (run != _loads || isClosed) return;
       if (res.title.isNotEmpty) title.value = res.title;
       response.value = res;
     } catch (e, s) {
-      if (num != _loads || isClosed) return;
+      if (run != _loads || isClosed) return;
       if (e is! ApiException) {
         AppErrorReporter.report(e, s, reason: 'Report load failed: $e');
       }
       errorMessage.value = e is ApiException
           ? e.message
           : 'Could not run report.';
+      // The screen still holds the earlier figures: say they were not updated.
+      if (response.value != null) {
+        AppToast.show(errorMessage.value, kind: ToastKind.bad);
+      }
     } finally {
-      if (num == _loads && !isClosed) isLoading.value = false;
+      if (run == _loads && !isClosed) isLoading.value = false;
     }
   }
 
@@ -337,7 +399,7 @@ class ReportViewViewModel extends GetxController {
     Map<String, dynamic> nextFilters,
     Map<String, String> nextLabels,
   ) {
-    filters.assignAll(nextFilters);
+    filters.assignAll(_withNumbers(nextFilters));
     filterLabels.assignAll(nextLabels);
     // Cleared filters go back to the opening tab.
     if (nextFilters.isEmpty) _openingTabChosen = false;
@@ -350,6 +412,23 @@ class ReportViewViewModel extends GetxController {
         : _matchingPreset?.key ?? '';
     _syncPeriodFromFilters();
     load();
+  }
+
+  /// A typed box gives text, and the server refuses text where it wants a
+  /// number (such as "Rows"). Anything that is not a number is left out.
+  Map<String, dynamic> _withNumbers(Map<String, dynamic> values) {
+    final next = Map<String, dynamic>.from(values);
+    for (final f in filterFields) {
+      final value = next[f.key];
+      if (f.type != EntryFieldType.number || value is! String) continue;
+      final number = num.tryParse(value.trim());
+      if (number == null) {
+        next.remove(f.key);
+      } else {
+        next[f.key] = number;
+      }
+    }
+    return next;
   }
 
   void _shift(int months) {

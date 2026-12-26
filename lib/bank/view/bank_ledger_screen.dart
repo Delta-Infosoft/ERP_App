@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // bank_ledger_screen.dart — the Denim app's BankLedgerScreen (colours follow the theme, static data).
 
+import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/utils/number_extension.dart';
 import 'package:erp_app/common/widget/open_document.dart';
@@ -253,29 +254,30 @@ class _BankLedgerScreenState extends State<BankLedgerScreen> {
                   ),
           ),
           if (!isSearching) ...[
-            GestureDetector(
-              onTap: _handlePdfExport,
-              child: Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.06),
-                      blurRadius: 8,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  Icons.picture_as_pdf_rounded,
-                  color: kBrandColor,
-                  size: 20,
+            if (kPdfReady)
+              GestureDetector(
+                onTap: _handlePdfExport,
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.06),
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    Icons.picture_as_pdf_rounded,
+                    color: kBrandColor,
+                    size: 20,
+                  ),
                 ),
               ),
-            ),
             SizedBox(width: 12),
           ],
           GestureDetector(
@@ -567,20 +569,21 @@ class _BankLedgerScreenState extends State<BankLedgerScreen> {
                     ),
                   ),
                   SizedBox(height: 8),
-                  GestureDetector(
-                    onTap: () {
-                      if (tx.rptPath.isNotEmpty) {
-                        AppToast.show('Bill PDF opens here');
-                      }
-                    },
-                    child: Icon(
-                      Icons.picture_as_pdf_rounded,
-                      color: tx.rptPath.isNotEmpty
-                          ? Color(0xFF6366F1)
-                          : Colors.grey[300],
-                      size: 20,
+                  if (kPdfReady)
+                    GestureDetector(
+                      onTap: () {
+                        if (tx.rptPath.isNotEmpty) {
+                          AppToast.show('Bill PDF opens here');
+                        }
+                      },
+                      child: Icon(
+                        Icons.picture_as_pdf_rounded,
+                        color: tx.rptPath.isNotEmpty
+                            ? Color(0xFF6366F1)
+                            : Colors.grey[300],
+                        size: 20,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ],

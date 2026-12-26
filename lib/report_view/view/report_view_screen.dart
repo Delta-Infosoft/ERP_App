@@ -1,6 +1,7 @@
 // report_view_screen.dart
 // Dynamic report viewer (`reports/run`): presets, filters, KPIs, charts, table, totals, tap-through.
 
+import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:intl/intl.dart';
 import 'package:text_scroll/text_scroll.dart';
 
@@ -66,18 +67,25 @@ class ReportViewScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (vm.filterFields.isNotEmpty) ...[
-                    SquareIconButton(
-                      icon: AppIcons.sliders,
-                      onTap: () => _showFilterSheet(context, vm),
-                      tooltip: 'Filters',
+                    Badge(
+                      isLabelVisible: vm.appliedFilters.isNotEmpty,
+                      label: Text('${vm.appliedFilters.length}'),
+                      backgroundColor: b.brand,
+                      textColor: b.onBrand,
+                      child: SquareIconButton(
+                        icon: AppIcons.sliders,
+                        onTap: () => _showFilterSheet(context, vm),
+                        tooltip: 'Filters',
+                      ),
                     ),
                     const SizedBox(width: 8),
                   ],
-                  SquareIconButton(
-                    icon: AppIcons.download,
-                    onTap: vm.exportPdf,
-                    tooltip: 'Export PDF',
-                  ),
+                  if (kPdfReady)
+                    SquareIconButton(
+                      icon: AppIcons.download,
+                      onTap: vm.exportPdf,
+                      tooltip: 'Export PDF',
+                    ),
                 ],
               ),
               // A report with no date filter ignores any dates, so it gets no
@@ -92,6 +100,27 @@ class ReportViewScreen extends StatelessWidget {
                   : null,
             ),
           ),
+          Obx(() {
+            final applied = vm.appliedFilters;
+            if (applied.isEmpty) return const SizedBox.shrink();
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 10, 4, 0),
+              child: Row(
+                children: [
+                  for (final f in applied) ...[
+                    _AppliedFilterChip(
+                      label: f.text,
+                      onRemove: f.removable
+                          ? () => vm.removeFilter(f.key)
+                          : null,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            );
+          }),
           Expanded(
             child: Obx(() {
               final res = vm.response.value;
@@ -252,7 +281,7 @@ String _formatCell(dynamic raw, String type) {
   }
 }
 
-class _PresetChip extends StatelessWidget {
+class _PresetChip extends StatefulWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -264,24 +293,95 @@ class _PresetChip extends StatelessWidget {
   });
 
   @override
+  State<_PresetChip> createState() => _PresetChipState();
+}
+
+class _PresetChipState extends State<_PresetChip> {
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_PresetChip old) {
+    super.didUpdateWidget(old);
+    if (!old.selected) _reveal();
+  }
+
+  /// Brings the selected tab fully into its row. Only the row scrolls, so the
+  /// page below stays where it is.
+  void _reveal() {
+    if (!widget.selected) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final box = mounted ? context.findRenderObject() : null;
+      if (box == null) return;
+      Scrollable.maybeOf(context)?.position.ensureVisible(box, alignment: 0.5);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final b = AppBrand.of(context);
     return GestureDetector(
-      onTap: onTap,
+      onTap: widget.onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: selected ? b.brand : b.surface,
+          color: widget.selected ? b.brand : b.surface,
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? b.brand : b.border),
+          border: Border.all(color: widget.selected ? b.brand : b.border),
         ),
         child: Text(
-          label,
+          widget.label,
           style: b.font(
             size: 12,
             weight: FontWeight.w600,
-            color: selected ? b.onBrand : b.text,
+            color: widget.selected ? b.onBrand : b.text,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A filter in use, with a cross to take it off.
+class _AppliedFilterChip extends StatelessWidget {
+  final String label;
+  final VoidCallback? onRemove;
+
+  const _AppliedFilterChip({required this.label, this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    final b = AppBrand.of(context);
+    return GestureDetector(
+      onTap: onRemove,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: b.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: b.brand),
+        ),
+        child: Row(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.6,
+              ),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: b.font(size: 12, weight: FontWeight.w600),
+              ),
+            ),
+            if (onRemove != null) ...[
+              const SizedBox(width: 6),
+              Icon(Icons.close, size: 14, color: b.brand),
+            ],
+          ],
         ),
       ),
     );

@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // purchase_detail_screen.dart — the Denim app's Purchase screen (colours follow the theme, static data).
 
+import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
@@ -423,10 +424,11 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                     ],
                   ),
           ),
-          _buildCircularHeaderButton(
-            icon: Icons.picture_as_pdf_rounded,
-            onTap: () => _handlePdfExport(),
-          ),
+          if (kPdfReady)
+            _buildCircularHeaderButton(
+              icon: Icons.picture_as_pdf_rounded,
+              onTap: () => _handlePdfExport(),
+            ),
           SizedBox(width: 12),
           _buildCircularHeaderButton(
             icon: isSearching ? Icons.close_rounded : Icons.search_rounded,
@@ -1198,42 +1200,43 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen>
                                 ),
                                 SizedBox(height: 8),
                                 // View PDF button
-                                GestureDetector(
-                                  onTap: () {
-                                    if (bill.rptPath.isNotEmpty) {
-                                      AppToast.show('Bill PDF opens here');
-                                    } else {
-                                      Get.snackbar(
-                                        "Info",
-                                        "PDF path not available",
-                                        snackPosition: SnackPosition.BOTTOM,
-                                        backgroundColor: Colors.blue
-                                            .withOpacity(0.8),
-                                        colorText: Colors.white,
-                                      );
-                                    }
-                                  },
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        "View PDF",
-                                        style: appTextStyle(
-                                          color: Color(0xffBB0808),
-                                          fontWeight: FontWeight.w400,
-                                          fontSize: 14,
-                                          height: 1.4,
+                                if (kPdfReady)
+                                  GestureDetector(
+                                    onTap: () {
+                                      if (bill.rptPath.isNotEmpty) {
+                                        AppToast.show('Bill PDF opens here');
+                                      } else {
+                                        Get.snackbar(
+                                          "Info",
+                                          "PDF path not available",
+                                          snackPosition: SnackPosition.BOTTOM,
+                                          backgroundColor: Colors.blue
+                                              .withOpacity(0.8),
+                                          colorText: Colors.white,
+                                        );
+                                      }
+                                    },
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          "View PDF",
+                                          style: appTextStyle(
+                                            color: Color(0xffBB0808),
+                                            fontWeight: FontWeight.w400,
+                                            fontSize: 14,
+                                            height: 1.4,
+                                          ),
                                         ),
-                                      ),
-                                      SizedBox(width: 4),
-                                      Icon(
-                                        Icons.picture_as_pdf_rounded,
-                                        color: Color(0xffBB0808),
-                                        size: 16,
-                                      ),
-                                    ],
+                                        SizedBox(width: 4),
+                                        Icon(
+                                          Icons.picture_as_pdf_rounded,
+                                          color: Color(0xffBB0808),
+                                          size: 16,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ],

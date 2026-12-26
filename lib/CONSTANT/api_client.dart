@@ -106,25 +106,73 @@ class ApiClient {
       throw ApiException(unreachable, lost: !notSent);
     }
     if (status < 200 || status >= 300) {
-      var message = json['error']?.toString() ?? unreachable;
-      // Too many attempts: say how long to wait (Retry-After).
-      if (status == 429 && wait != null && wait > 0) {
-        message = '$message Try again in $wait seconds.';
-      }
-      // Only for the token still in use: an old call must not end a new session.
-      // BAD_CREDENTIALS is a wrong password typed by the user, not a dead session.
-      if (status == 401 &&
-          json['code'] != 'BAD_CREDENTIALS' &&
-          token.isNotEmpty &&
-          token == PrefConfig.token) {
-        onSessionEnded?.call(message);
-      }
-      if (status == 403 && token.isNotEmpty && token == PrefConfig.token) {
-        onForbidden?.call();
-      }
-      throw ApiException(message, status: status);
+      _refuse(json, status, wait, token);
     }
     return json;
+  }
+
+  /// Throws the server's words for an answer that is not a 200.
+  Never _refuse(
+    Map<String, dynamic> json,
+    int status,
+    int? wait,
+    String token,
+  ) {
+    var message = json['error']?.toString() ?? unreachable;
+    // Too many attempts: say how long to wait (Retry-After).
+    if (status == 429 && wait != null && wait > 0) {
+      message = '$message Try again in $wait seconds.';
+    }
+    // Only for the token still in use: an old call must not end a new session.
+    // BAD_CREDENTIALS is a wrong password typed by the user, not a dead session.
+    if (status == 401 &&
+        json['code'] != 'BAD_CREDENTIALS' &&
+        token.isNotEmpty &&
+        token == PrefConfig.token) {
+      onSessionEnded?.call(message);
+    }
+    if (status == 403 && token.isNotEmpty && token == PrefConfig.token) {
+      onForbidden?.call();
+    }
+    throw ApiException(message, status: status);
+  }
+
+  /// POST whose 200 answer is a file (a PDF) instead of JSON.
+  Future<Uint8List> postFile(
+    String url,
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    final token = PrefConfig.token;
+    final http.Response res;
+    Map<String, dynamic> error = const {};
+    _log('➡️ POST $url\n   ${_safe(body)}');
+    try {
+      res = await _client
+          .post(
+            Uri.parse(url),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(timeout);
+      _log('⬅️ ${res.statusCode} $url (${res.bodyBytes.length} bytes)');
+      if (res.statusCode != 200) error = _decode(res.bodyBytes);
+    } catch (e, s) {
+      AppErrorReporter.report(e, s, reason: 'API call failed');
+      throw ApiException(unreachable);
+    }
+    if (res.statusCode != 200) {
+      _refuse(
+        error,
+        res.statusCode,
+        int.tryParse(res.headers['retry-after'] ?? ''),
+        token,
+      );
+    }
+    return res.bodyBytes;
   }
 
   // ── Debug prints (debug builds only) ──

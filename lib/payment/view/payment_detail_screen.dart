@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // payment_detail_screen.dart — the Denim app's Payment screen (colours follow the theme, static data).
 
+import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/utils/number_extension.dart';
 import 'package:erp_app/common/widget/open_document.dart';
@@ -377,10 +378,11 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                     ],
                   ),
           ),
-          _buildCircularHeaderButton(
-            icon: Icons.picture_as_pdf_rounded,
-            onTap: () => _handlePdfExport(),
-          ),
+          if (kPdfReady)
+            _buildCircularHeaderButton(
+              icon: Icons.picture_as_pdf_rounded,
+              onTap: () => _handlePdfExport(),
+            ),
           SizedBox(width: 12),
           // Search button
           _buildCircularHeaderButton(
@@ -1073,38 +1075,39 @@ class _PaymentDetailScreenState extends State<PaymentDetailScreen>
                                 ),
                               ),
                               SizedBox(height: 10),
-                              InkWell(
-                                onTap: () {
-                                  if (bill.rptPath != null &&
-                                      bill.rptPath!.isNotEmpty) {
-                                    AppToast.show('Bill PDF opens here');
-                                  } else {
-                                    Get.snackbar(
-                                      "Error",
-                                      "PDF path not available",
-                                    );
-                                  }
-                                },
-                                child: Row(
-                                  children: [
-                                    Text(
-                                      "View PDF",
-                                      style: appTextStyle(
-                                        color: Color(0xffBB0808),
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: 14,
-                                        height: 1.4,
+                              if (kPdfReady)
+                                InkWell(
+                                  onTap: () {
+                                    if (bill.rptPath != null &&
+                                        bill.rptPath!.isNotEmpty) {
+                                      AppToast.show('Bill PDF opens here');
+                                    } else {
+                                      Get.snackbar(
+                                        "Error",
+                                        "PDF path not available",
+                                      );
+                                    }
+                                  },
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        "View PDF",
+                                        style: appTextStyle(
+                                          color: Color(0xffBB0808),
+                                          fontWeight: FontWeight.w400,
+                                          fontSize: 14,
+                                          height: 1.4,
+                                        ),
                                       ),
-                                    ),
-                                    SizedBox(width: 4),
-                                    Icon(
-                                      Icons.picture_as_pdf,
-                                      color: Color(0xffBB0808),
-                                      size: 20,
-                                    ),
-                                  ],
+                                      SizedBox(width: 4),
+                                      Icon(
+                                        Icons.picture_as_pdf,
+                                        color: Color(0xffBB0808),
+                                        size: 20,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
                         ],

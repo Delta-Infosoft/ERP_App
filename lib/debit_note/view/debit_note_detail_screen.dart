@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // debit_note_detail_screen.dart — the Denim app's DebitNoteDetailScreen (colours follow the theme, static data).
 
+import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
@@ -431,147 +432,152 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                           ),
                           SizedBox(width: 8),
                           // PDF Trigger Button
-                          GestureDetector(
-                            onTap: () {
-                              if (selectedTab == 0) {
-                                if (debitNoteController
-                                        .filteredMonthData
-                                        .length >
-                                    500) {
-                                  Get.snackbar(
-                                    "Too Much Data",
-                                    "Cannot generate PDF for more than 500 months. Please filter your search.",
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    backgroundColor: Colors.red,
-                                    colorText: Colors.white,
-                                  );
-                                  return;
+                          if (kPdfReady)
+                            GestureDetector(
+                              onTap: () {
+                                if (selectedTab == 0) {
+                                  if (debitNoteController
+                                          .filteredMonthData
+                                          .length >
+                                      500) {
+                                    Get.snackbar(
+                                      "Too Much Data",
+                                      "Cannot generate PDF for more than 500 months. Please filter your search.",
+                                      snackPosition: SnackPosition.BOTTOM,
+                                      backgroundColor: Colors.red,
+                                      colorText: Colors.white,
+                                    );
+                                    return;
+                                  }
+                                  AppToast.show('Report PDF opens here');
+                                } else if (selectedTab == 1) {
+                                  if (debitNoteController
+                                          .filteredBillData
+                                          .length >
+                                      500) {
+                                    Get.snackbar(
+                                      "Too Much Data",
+                                      "Cannot generate PDF for more than 500 bills. Please filter your search.",
+                                      snackPosition: SnackPosition.BOTTOM,
+                                      backgroundColor: Colors.red,
+                                      colorText: Colors.white,
+                                    );
+                                    return;
+                                  }
+                                  AppToast.show('Report PDF opens here');
+                                } else if (selectedTab == 2) {
+                                  if (debitNoteController
+                                          .filteredLgrData
+                                          .length >
+                                      500) {
+                                    Get.snackbar(
+                                      "Too Much Data",
+                                      "Cannot generate PDF for more than 500 ledgers. Please filter your search.",
+                                      snackPosition: SnackPosition.BOTTOM,
+                                      backgroundColor: Colors.red,
+                                      colorText: Colors.white,
+                                    );
+                                    return;
+                                  }
+                                  AppToast.show('Report PDF opens here');
+                                } else if (selectedTab == 3) {
+                                  if (debitNoteController
+                                          .filteredStockItemData
+                                          .length >
+                                      500) {
+                                    Get.snackbar(
+                                      "Too Much Data",
+                                      "Cannot generate PDF for more than 500 items. Please filter your search.",
+                                      snackPosition: SnackPosition.BOTTOM,
+                                      backgroundColor: Colors.red,
+                                      colorText: Colors.white,
+                                    );
+                                    return;
+                                  }
+                                  AppToast.show('Report PDF opens here');
+                                } else if (selectedTab == 4) {
+                                  if (debitNoteController
+                                          .filteredVTData
+                                          .length >
+                                      500) {
+                                    Get.snackbar(
+                                      "Too Much Data",
+                                      "Cannot generate PDF for more than 500 types. Please filter your search.",
+                                      snackPosition: SnackPosition.BOTTOM,
+                                      backgroundColor: Colors.red,
+                                      colorText: Colors.white,
+                                    );
+                                    return;
+                                  }
+                                  AppToast.show('Report PDF opens here');
+                                } else if (selectedTab == 5) {
+                                  if (debitNoteController
+                                          .filteredLgrGrpData
+                                          .length >
+                                      500) {
+                                    Get.snackbar(
+                                      "Too Much Data",
+                                      "Cannot generate PDF for more than 500 groups. Please filter your search.",
+                                      snackPosition: SnackPosition.BOTTOM,
+                                      backgroundColor: Colors.red,
+                                      colorText: Colors.white,
+                                    );
+                                    return;
+                                  }
+                                  AppToast.show('Report PDF opens here');
+                                } else if (selectedTab == 6) {
+                                  if (debitNoteController
+                                          .filteredStockGroupData
+                                          .length >
+                                      500) {
+                                    Get.snackbar(
+                                      "Too Much Data",
+                                      "Cannot generate PDF for more than 500 groups. Please filter your search.",
+                                      snackPosition: SnackPosition.BOTTOM,
+                                      backgroundColor: Colors.red,
+                                      colorText: Colors.white,
+                                    );
+                                    return;
+                                  }
+                                  AppToast.show('Report PDF opens here');
+                                } else if (selectedTab == 7) {
+                                  if (debitNoteController
+                                          .filteredStockCategoryData
+                                          .length >
+                                      500) {
+                                    Get.snackbar(
+                                      "Too Much Data",
+                                      "Cannot generate PDF for more than 500 categories. Please filter your search.",
+                                      snackPosition: SnackPosition.BOTTOM,
+                                      backgroundColor: Colors.red,
+                                      colorText: Colors.white,
+                                    );
+                                    return;
+                                  }
+                                  AppToast.show('Report PDF opens here');
                                 }
-                                AppToast.show('Report PDF opens here');
-                              } else if (selectedTab == 1) {
-                                if (debitNoteController
-                                        .filteredBillData
-                                        .length >
-                                    500) {
-                                  Get.snackbar(
-                                    "Too Much Data",
-                                    "Cannot generate PDF for more than 500 bills. Please filter your search.",
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    backgroundColor: Colors.red,
-                                    colorText: Colors.white,
-                                  );
-                                  return;
-                                }
-                                AppToast.show('Report PDF opens here');
-                              } else if (selectedTab == 2) {
-                                if (debitNoteController.filteredLgrData.length >
-                                    500) {
-                                  Get.snackbar(
-                                    "Too Much Data",
-                                    "Cannot generate PDF for more than 500 ledgers. Please filter your search.",
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    backgroundColor: Colors.red,
-                                    colorText: Colors.white,
-                                  );
-                                  return;
-                                }
-                                AppToast.show('Report PDF opens here');
-                              } else if (selectedTab == 3) {
-                                if (debitNoteController
-                                        .filteredStockItemData
-                                        .length >
-                                    500) {
-                                  Get.snackbar(
-                                    "Too Much Data",
-                                    "Cannot generate PDF for more than 500 items. Please filter your search.",
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    backgroundColor: Colors.red,
-                                    colorText: Colors.white,
-                                  );
-                                  return;
-                                }
-                                AppToast.show('Report PDF opens here');
-                              } else if (selectedTab == 4) {
-                                if (debitNoteController.filteredVTData.length >
-                                    500) {
-                                  Get.snackbar(
-                                    "Too Much Data",
-                                    "Cannot generate PDF for more than 500 types. Please filter your search.",
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    backgroundColor: Colors.red,
-                                    colorText: Colors.white,
-                                  );
-                                  return;
-                                }
-                                AppToast.show('Report PDF opens here');
-                              } else if (selectedTab == 5) {
-                                if (debitNoteController
-                                        .filteredLgrGrpData
-                                        .length >
-                                    500) {
-                                  Get.snackbar(
-                                    "Too Much Data",
-                                    "Cannot generate PDF for more than 500 groups. Please filter your search.",
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    backgroundColor: Colors.red,
-                                    colorText: Colors.white,
-                                  );
-                                  return;
-                                }
-                                AppToast.show('Report PDF opens here');
-                              } else if (selectedTab == 6) {
-                                if (debitNoteController
-                                        .filteredStockGroupData
-                                        .length >
-                                    500) {
-                                  Get.snackbar(
-                                    "Too Much Data",
-                                    "Cannot generate PDF for more than 500 groups. Please filter your search.",
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    backgroundColor: Colors.red,
-                                    colorText: Colors.white,
-                                  );
-                                  return;
-                                }
-                                AppToast.show('Report PDF opens here');
-                              } else if (selectedTab == 7) {
-                                if (debitNoteController
-                                        .filteredStockCategoryData
-                                        .length >
-                                    500) {
-                                  Get.snackbar(
-                                    "Too Much Data",
-                                    "Cannot generate PDF for more than 500 categories. Please filter your search.",
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    backgroundColor: Colors.red,
-                                    colorText: Colors.white,
-                                  );
-                                  return;
-                                }
-                                AppToast.show('Report PDF opens here');
-                              }
-                            },
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.06),
-                                    blurRadius: 8,
-                                    offset: Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Icon(
-                                Icons.picture_as_pdf_rounded,
-                                color: kBrandColor,
-                                size: 20,
+                              },
+                              child: Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.06),
+                                      blurRadius: 8,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(
+                                  Icons.picture_as_pdf_rounded,
+                                  color: kBrandColor,
+                                  size: 20,
+                                ),
                               ),
                             ),
-                          ),
                           SizedBox(width: 8),
                           // Search Button
                           GestureDetector(
@@ -1448,12 +1454,13 @@ class _DebitNoteDetailScreenState extends State<DebitNoteDetailScreen>
                               ),
                             ),
                             SizedBox(height: 8),
-                            ViewPdfButton(
-                              rptPath: bill.rptPath,
-                              title: "Debit Note: ${bill.voucherNo}",
-                              dateRange: bill.formattedDate,
-                              themeColor: widget.themeColor,
-                            ),
+                            if (kPdfReady)
+                              ViewPdfButton(
+                                rptPath: bill.rptPath,
+                                title: "Debit Note: ${bill.voucherNo}",
+                                dateRange: bill.formattedDate,
+                                themeColor: widget.themeColor,
+                              ),
                           ],
                         ),
                       ],

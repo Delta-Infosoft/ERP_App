@@ -79,6 +79,25 @@ class BillDetailRepository {
         ? (columns.first['key']?.toString() ?? '')
         : '';
 
+    // The line figure is called what the server calls its column: it is
+    // "Taxable" only where the server sends a taxable column.
+    String amountLabel = 'Taxable';
+    for (final key in const ['taxable', 'taxableValue', 'amount']) {
+      final column = columns.where((c) => c['key'] == key).firstOrNull;
+      if (column == null) continue;
+      amountLabel = column['label']?.toString() ?? amountLabel;
+      break;
+    }
+
+    // A receipt, payment or journal has a debit and a credit column instead of
+    // items: each line is named by the side that carries its amount.
+    final labels = {
+      for (final c in columns) '${c['key']}': '${c['label'] ?? ''}',
+    };
+    final isVoucher =
+        !labels.containsKey('qty') &&
+        (labels.containsKey('dr') || labels.containsKey('cr'));
+
     final partyName = doc['title']?.toString() ?? '';
     final voucherNo = doc['number']?.toString() ?? '';
     final txDate = doc['date']?.toString() ?? '';
@@ -142,6 +161,10 @@ class BillDetailRepository {
         'CessAmt': _num(r, const ['cess', 'cessAmt'], '0'),
         'NetAmt': net,
         'CreditSide': _num(r, const ['cr'], '').isNotEmpty,
+        if (isVoucher)
+          'Side': (double.tryParse(_num(r, const ['cr'], '')) ?? 0) != 0
+              ? labels['cr'] ?? 'Credit'
+              : labels['dr'] ?? 'Debit',
         'Description': _str(r, const ['narration', 'description', 'remarks']),
         'LgrName': partyName,
         'VchrNo': voucherNo,
@@ -153,6 +176,9 @@ class BillDetailRepository {
     return {
       'status': '200',
       'result': mapped,
+      'amountLabel': amountLabel,
+      // The document's foot as the server draws it (taxable, GST, round off).
+      if (doc['foreignCurrency'] != true) 'totals': details['totals'],
       // The document's own total, round-off included. A foreign one is left to
       // its lines, which may be in another currency.
       if (doc['foreignCurrency'] != true) 'total': doc['amount'],

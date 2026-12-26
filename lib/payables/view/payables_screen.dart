@@ -1,5 +1,6 @@
 // payables_screen.dart — the Denim app's Payables screen (colours follow the theme, static data).
 
+import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
@@ -252,41 +253,42 @@ class _PayablesScreenState extends State<PayablesScreen> {
                       ),
                     ),
                   SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () {
-                      if (controller.filteredList.isEmpty) {
-                        Get.snackbar(
-                          "No Data",
-                          "No data available to generate PDF",
-                          snackPosition: SnackPosition.BOTTOM,
-                          backgroundColor: Colors.red,
-                          colorText: Colors.white,
-                        );
-                        return;
-                      }
-                      AppToast.show('Payables Summary PDF opens here');
-                    },
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.06),
-                            blurRadius: 8,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.picture_as_pdf_rounded,
-                        color: kBrandColor,
-                        size: 20,
+                  if (kPdfReady)
+                    GestureDetector(
+                      onTap: () {
+                        if (controller.filteredList.isEmpty) {
+                          Get.snackbar(
+                            "No Data",
+                            "No data available to generate PDF",
+                            snackPosition: SnackPosition.BOTTOM,
+                            backgroundColor: Colors.red,
+                            colorText: Colors.white,
+                          );
+                          return;
+                        }
+                        AppToast.show('Payables Summary PDF opens here');
+                      },
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.06),
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.picture_as_pdf_rounded,
+                          color: kBrandColor,
+                          size: 20,
+                        ),
                       ),
                     ),
-                  ),
                   SizedBox(width: 8),
                   GestureDetector(
                     onTap: () {

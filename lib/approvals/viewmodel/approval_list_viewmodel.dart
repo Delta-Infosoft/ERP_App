@@ -10,6 +10,7 @@ import 'package:erp_app/approvals/viewmodel/approvals_viewmodel.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:get/get.dart';
+import 'package:printing/printing.dart';
 
 class ApprovalListViewModel extends GetxController {
   ApprovalListViewModel({
@@ -210,12 +211,29 @@ class ApprovalListViewModel extends GetxController {
     }
   }
 
-  Future<void> printDoc(String id) async {
-    if (id.isEmpty) return;
+  bool _printing = false;
+
+  /// Opens the share sheet with the PDF, to print, save or send it.
+  Future<void> printDoc(String id, String number) async {
+    if (id.isEmpty || _printing) return;
+    _printing = true;
     try {
+      AppToast.show('Getting the PDF…');
       final res = await _repository.printDocument(id);
-      final name = res['fileName']?.toString() ?? 'Document';
-      AppToast.show('$name ready to print', kind: ToastKind.ok);
+      final name = number.replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-');
+      final file = '${name.isEmpty ? 'document' : name}.pdf';
+      final pdf = res.pdf;
+      if (pdf != null) {
+        await Printing.sharePdf(bytes: pdf, filename: file);
+      } else {
+        await Printing.layoutPdf(
+          name: file,
+          // The package's one way to print HTML.
+          // ignore: deprecated_member_use
+          onLayout: (format) =>
+              Printing.convertHtml(format: format, html: res.html),
+        );
+      }
     } catch (e, s) {
       if (e is! ApiException) {
         AppErrorReporter.report(e, s, reason: 'Print failed: $e');
@@ -224,6 +242,8 @@ class ApprovalListViewModel extends GetxController {
         e is ApiException ? e.message : 'Could not print document.',
         kind: ToastKind.bad,
       );
+    } finally {
+      _printing = false;
     }
   }
 

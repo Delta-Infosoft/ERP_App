@@ -1,5 +1,6 @@
 // receivable_detail_screen.dart — the Denim app's Receivable detail screen (colours follow the theme).
 
+import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
@@ -172,41 +173,42 @@ class ReceivableDetailScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  GestureDetector(
-                    onTap: () {
-                      if (invoices.isEmpty) {
-                        Get.snackbar(
-                          "No Data",
-                          "No data available to generate PDF",
-                          snackPosition: SnackPosition.BOTTOM,
-                          backgroundColor: Colors.red,
-                          colorText: Colors.white,
-                        );
-                        return;
-                      }
-                      AppToast.show('Receivable Details PDF opens here');
-                    },
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.06),
-                            blurRadius: 8,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.picture_as_pdf_rounded,
-                        color: kBrandColor,
-                        size: 20,
+                  if (kPdfReady)
+                    GestureDetector(
+                      onTap: () {
+                        if (invoices.isEmpty) {
+                          Get.snackbar(
+                            "No Data",
+                            "No data available to generate PDF",
+                            snackPosition: SnackPosition.BOTTOM,
+                            backgroundColor: Colors.red,
+                            colorText: Colors.white,
+                          );
+                          return;
+                        }
+                        AppToast.show('Receivable Details PDF opens here');
+                      },
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.06),
+                              blurRadius: 8,
+                              offset: Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.picture_as_pdf_rounded,
+                          color: kBrandColor,
+                          size: 20,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

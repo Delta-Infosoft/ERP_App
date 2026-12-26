@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // cash_detail_screen.dart — the Denim app's CashDetailScreen (colours follow the theme, static data).
 
+import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
@@ -246,29 +247,30 @@ class _CashDetailScreenState extends State<CashDetailScreen> {
                     ],
                   ),
           ),
-          GestureDetector(
-            onTap: _handlePdfExport,
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.06),
-                    blurRadius: 8,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Icon(
-                Icons.picture_as_pdf_rounded,
-                color: kBrandColor,
-                size: 20,
+          if (kPdfReady)
+            GestureDetector(
+              onTap: _handlePdfExport,
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.06),
+                      blurRadius: 8,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  Icons.picture_as_pdf_rounded,
+                  color: kBrandColor,
+                  size: 20,
+                ),
               ),
             ),
-          ),
           SizedBox(width: 12),
           GestureDetector(
             onTap: () {

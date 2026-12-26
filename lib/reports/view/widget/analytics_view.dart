@@ -79,7 +79,7 @@ class AnalyticsView extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      KpiLabel(data.kpis[i].label),
+                      KpiLabel(data.kpis[i].label, maxLines: 2),
                       const SizedBox(height: 2),
                       FittedBox(
                         fit: BoxFit.scaleDown,
@@ -96,6 +96,11 @@ class AnalyticsView extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (data.kpis[i].note.isNotEmpty)
+                        Text(
+                          data.kpis[i].note,
+                          style: b.font(size: 11, color: b.textMuted),
+                        ),
                       const SizedBox(height: 2),
                       StatusBadge(
                         data.kpis[i].delta,

@@ -70,7 +70,13 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
   Widget build(BuildContext context) {
     final d = DocTypeModel.of(_code);
     final b = AppBrand.of(context);
-    final party = _code == 'SO' ? 'Customer' : 'Supplier';
+    // An indent is raised by a store: it has no supplier and no amount.
+    final isIndent = _code == 'IND';
+    final party = switch (_code) {
+      'SO' => 'Customer',
+      'IND' => 'Indenting store',
+      _ => 'Supplier',
+    };
 
     return Obx(() {
       final detail = _vm.detail.value?.request.id == _id
@@ -128,7 +134,7 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
               subtitle: doc.entityLabel.isNotEmpty ? doc.entityLabel : d.name,
               action: SquareIconButton(
                 icon: AppIcons.download,
-                onTap: () => _vm.printDoc(doc.id),
+                onTap: () => _vm.printDoc(doc.id, doc.no),
                 tooltip: 'Download PDF',
               ),
             ),
@@ -157,6 +163,7 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
                           style: b.font(size: 16, weight: FontWeight.w700),
                         ),
                         if (!isLedger &&
+                            !isIndent &&
                             doc.entityType != 'VendorApplication') ...[
                           const SizedBox(height: 4),
                           FittedBox(
@@ -176,7 +183,7 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
                         const SizedBox(height: 6),
                         Text(
                           lines.isNotEmpty
-                              ? 'Incl. GST · ${lines.length} item${lines.length == 1 ? '' : 's'}'
+                              ? '${isIndent ? '' : 'Incl. GST · '}${lines.length} item${lines.length == 1 ? '' : 's'}'
                               : (doc.stepLabel.isNotEmpty
                                     ? doc.stepLabel
                                     : d.name),

@@ -1,6 +1,7 @@
 // ignore_for_file: empty_catches, dead_code, dead_null_aware_expression, curly_braces_in_flow_control_structures, avoid_print, unnecessary_null_comparison
 // sales_order_detail_screen.dart — the Denim app's Sales Order screen (colours follow the theme, static data).
 
+import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
@@ -580,29 +581,30 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                   ),
           ),
           // PDF button
-          GestureDetector(
-            onTap: _handlePdfExport,
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.06),
-                    blurRadius: 8,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Icon(
-                Icons.picture_as_pdf_rounded,
-                color: kBrandColor,
-                size: 20,
+          if (kPdfReady)
+            GestureDetector(
+              onTap: _handlePdfExport,
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.06),
+                      blurRadius: 8,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  Icons.picture_as_pdf_rounded,
+                  color: kBrandColor,
+                  size: 20,
+                ),
               ),
             ),
-          ),
           SizedBox(width: 12),
           // Search button
           GestureDetector(
@@ -1373,56 +1375,59 @@ class _SalesOrderDetailScreenState extends State<SalesOrderDetailScreen>
                             ),
                             SizedBox(height: 8),
                             // View PDF button matching Figma/SalesDetailScreen style
-                            GestureDetector(
-                              onTap: () {
-                                var url = bill.rptPath
-                                    .trim()
-                                    .replaceAll('u0026', '&')
-                                    .replaceAll(r'\u0026', '&')
-                                    .replaceAll(r'\\u0026', '&');
-                                if (url.isEmpty) {
-                                  Get.snackbar(
-                                    'No Report',
-                                    'Report not available for this bill.',
-                                    snackPosition: SnackPosition.BOTTOM,
-                                    backgroundColor: Colors.black87,
-                                    colorText: Colors.white,
-                                  );
-                                  return;
-                                }
-                                if ((url.toLowerCase().contains(
-                                          'crviewer.aspx',
-                                        ) ||
-                                        url.toLowerCase().contains('prnt') ||
-                                        url.toLowerCase().contains('print')) &&
-                                    !url.toLowerCase().contains(
-                                      'reportprinttype',
-                                    )) {
-                                  url += '&ReportPrintType=PDF';
-                                }
-                                AppToast.show('Item PDF opens here');
-                              },
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    "View PDF",
-                                    style: appTextStyle(
-                                      color: Color(0xffBB0808),
-                                      fontWeight: FontWeight.w400,
-                                      fontSize: 14,
-                                      height: 1.4,
+                            if (kPdfReady)
+                              GestureDetector(
+                                onTap: () {
+                                  var url = bill.rptPath
+                                      .trim()
+                                      .replaceAll('u0026', '&')
+                                      .replaceAll(r'\u0026', '&')
+                                      .replaceAll(r'\\u0026', '&');
+                                  if (url.isEmpty) {
+                                    Get.snackbar(
+                                      'No Report',
+                                      'Report not available for this bill.',
+                                      snackPosition: SnackPosition.BOTTOM,
+                                      backgroundColor: Colors.black87,
+                                      colorText: Colors.white,
+                                    );
+                                    return;
+                                  }
+                                  if ((url.toLowerCase().contains(
+                                            'crviewer.aspx',
+                                          ) ||
+                                          url.toLowerCase().contains('prnt') ||
+                                          url.toLowerCase().contains(
+                                            'print',
+                                          )) &&
+                                      !url.toLowerCase().contains(
+                                        'reportprinttype',
+                                      )) {
+                                    url += '&ReportPrintType=PDF';
+                                  }
+                                  AppToast.show('Item PDF opens here');
+                                },
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      "View PDF",
+                                      style: appTextStyle(
+                                        color: Color(0xffBB0808),
+                                        fontWeight: FontWeight.w400,
+                                        fontSize: 14,
+                                        height: 1.4,
+                                      ),
                                     ),
-                                  ),
-                                  SizedBox(width: 4),
-                                  Icon(
-                                    Icons.picture_as_pdf_rounded,
-                                    color: Color(0xffBB0808),
-                                    size: 16,
-                                  ),
-                                ],
+                                    SizedBox(width: 4),
+                                    Icon(
+                                      Icons.picture_as_pdf_rounded,
+                                      color: Color(0xffBB0808),
+                                      size: 16,
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ],
