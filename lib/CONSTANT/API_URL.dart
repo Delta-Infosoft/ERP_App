@@ -19,15 +19,12 @@ class ApiUrl {
   static String get mfaSend => '$baseUrl/api/mobile/v1/auth/mfa-send';
   static String get mfaVerify => '$baseUrl/api/mobile/v1/auth/mfa-verify';
   static String get mfaSetup => '$baseUrl/api/mobile/v1/auth/mfa-setup';
-  static String get forgotPassword =>
-      '$baseUrl/api/mobile/v1/auth/forgot-password';
-  static String get resetPassword =>
-      '$baseUrl/api/mobile/v1/auth/reset-password';
+  static String get forgotPassword => '$baseUrl/api/mobile/v1/auth/forgot-password';
+  static String get resetPassword => '$baseUrl/api/mobile/v1/auth/reset-password';
   static String get refresh => '$baseUrl/api/mobile/v1/auth/refresh';
   static String get logout => '$baseUrl/api/mobile/v1/auth/logout';
   static String get me => '$baseUrl/api/mobile/v1/auth/me';
-  static String get changePassword =>
-      '$baseUrl/api/mobile/v1/auth/change-password';
+  static String get changePassword => '$baseUrl/api/mobile/v1/auth/change-password';
 
   // Company theme
   static String get theme => '$baseUrl/api/mobile/v1/theme';
@@ -37,21 +34,17 @@ class ApiUrl {
   static String get home => '$baseUrl/api/mobile/v1/start/home';
 
   // Approvals
-  static String get approvalsDashboard =>
-      '$baseUrl/api/mobile/v1/approvals/dashboard';
+  static String get approvalsDashboard => '$baseUrl/api/mobile/v1/approvals/dashboard';
   static String get approvalsList => '$baseUrl/api/mobile/v1/approvals/list';
   static String get approvalsGet => '$baseUrl/api/mobile/v1/approvals/get';
-  static String get approvalsDecide =>
-      '$baseUrl/api/mobile/v1/approvals/decide';
-  static String get approvalsDecideBatch =>
-      '$baseUrl/api/mobile/v1/approvals/decide-batch';
+  static String get approvalsDecide => '$baseUrl/api/mobile/v1/approvals/decide';
+  static String get approvalsDecideBatch => '$baseUrl/api/mobile/v1/approvals/decide-batch';
   static String get approvalsPrint => '$baseUrl/api/mobile/v1/approvals/print';
 
   // Documents
   static String get documentsList => '$baseUrl/api/mobile/v1/documents/list';
   static String get documentsGet => '$baseUrl/api/mobile/v1/documents/get';
-  static String get documentsAttachment =>
-      '$baseUrl/api/mobile/v1/documents/attachment';
+  static String get documentsAttachment => '$baseUrl/api/mobile/v1/documents/attachment';
 
   // Pickers & Entry
   static String get recordsFind => '$baseUrl/api/mobile/v1/records/find';

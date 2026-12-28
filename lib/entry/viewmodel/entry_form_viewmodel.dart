@@ -198,6 +198,9 @@ class EntryFormViewModel extends GetxController {
     String search = '',
   }) => _repository.findRecords(kind: kind, search: search);
 
+  Future<List<EntryRecordModel>> Function()? allRecords(String kind) =>
+      _repository.allRecords(kind);
+
   void addLineWithRecord(EntryRecordModel record) {
     final specLines = linesSpec;
     final primary = primaryLineRecordField;

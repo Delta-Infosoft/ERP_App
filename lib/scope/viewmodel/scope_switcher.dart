@@ -1,10 +1,11 @@
 // scope_switcher.dart
 // Changing company or year: remember the choice, take the new company's colours, and
-// reopen Home, so every screen and cached answer of the old choice is dropped.
+// rebuild what is under Home, so every screen and cached answer of the old choice
+// is dropped. Home itself is not reopened: GetX then disposed the new screen's
+// viewmodel along with the old screen, and its loader never stopped.
 
 import 'dart:async';
 
-import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/approvals/viewmodel/approvals_viewmodel.dart';
 import 'package:erp_app/dashboard/viewmodel/dashboard_viewmodel.dart';
@@ -20,6 +21,9 @@ import 'package:get/get.dart';
 class ScopeSwitcher {
   static bool _saving = false;
   static int _switchVersion = 0;
+
+  /// Home is keyed by this: a new number builds its tabs again.
+  static final RxInt generation = 0.obs;
 
   /// [fiscalYearId] empty = the company's running year.
   static Future<void> switchTo({
@@ -73,7 +77,7 @@ class ScopeSwitcher {
     Get.delete<ItemsViewModel>(force: true);
     Get.delete<ReportsViewModel>(force: true);
     Get.delete<HomeViewModel>(force: true);
-    Get.offAllNamed(AppRoutes.home);
+    generation.value++;
     unawaited(
       themeRefresh.whenComplete(() {
         if (version != _switchVersion) return;

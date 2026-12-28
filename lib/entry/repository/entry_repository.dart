@@ -2,6 +2,7 @@
 // Fetches allowed entry forms from `start/bootstrap`, dynamic form schema from `entry/form`,
 // pickers from `records/find`, and submits via `entry/save`.
 
+import 'package:erp_app/report_view/repository/report_view_repository.dart';
 import 'package:erp_app/scope/repository/scope_repository.dart';
 import 'package:erp_app/CONSTANT/API_URL.dart';
 import 'package:erp_app/CONSTANT/api_client.dart';
@@ -83,6 +84,20 @@ class EntryRepository {
       message: json['message']?.toString() ?? '',
     );
   }
+
+  /// The choices shown before anything is typed, for the kinds that have a
+  /// list. Null for the others, which are found by typing.
+  Future<List<EntryRecordModel>> Function()? allRecords(String kind) =>
+      ReportViewRepository.canList(kind)
+      ? () async {
+          await _ensureScope();
+          return ReportViewRepository(api: _api).allRecords(
+            kind,
+            companyId: _companyId,
+            fiscalYearId: _fiscalYearId,
+          );
+        }
+      : null;
 
   /// Saves or submits the entry via `entry/save` (returns 201).
   Future<EntrySaveResponseModel> saveEntry({

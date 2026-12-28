@@ -29,6 +29,8 @@ class ApprovalsViewModel extends GetxController {
   Future<void> load() async {
     try {
       final res = await _repository.getHub();
+      // A company switch closed this one: its count is not the new company's.
+      if (isClosed) return;
       hub.value = res;
       if (Get.isRegistered<HomeViewModel>()) {
         HomeViewModel.to.approvalBadge.value = res.totalPending;

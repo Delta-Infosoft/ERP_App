@@ -1,10 +1,18 @@
 // ignore_for_file: dead_code, dead_null_aware_expression
 // bill_detail_screen.dart — the Denim app's Bill detail screen (colours follow the theme, static data).
 
+import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/CONSTANT/app_features.dart';
+import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
+import 'package:erp_app/approvals/model/approval_hub_model.dart';
+import 'package:erp_app/approvals/repository/share_document_pdf.dart';
+import 'package:erp_app/approvals/viewmodel/approval_list_viewmodel.dart';
 import 'package:erp_app/bill_detail/repository/bill_detail_repository.dart';
+import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
+import 'package:intl/intl.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:flutter/services.dart';
 import 'package:text_scroll/text_scroll.dart';
 import 'package:flutter/material.dart';
@@ -101,6 +109,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             _items = items;
             _documentTotal = double.tryParse('${data['total']}');
             _amountLabel = data['amountLabel']?.toString() ?? 'Taxable';
+            _readLinks(data);
             _serverTotals = [
               for (final t in data['totals'] as List? ?? const [])
                 if (t is Map && double.tryParse('${t['value']}') != null)
@@ -127,9 +136,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     }
   }
 
-  void _openBillPdf() {
-    AppToast.show('Report PDF opens here');
-  }
+  void _openBillPdf() => shareDocumentPdf(_approvalId, widget.billNo);
 
   void _openItemPdf(BillDetailItemModel item) {
     var url = item.rptPathDecoded.trim();
@@ -172,7 +179,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
   double get _igstTotal =>
       _counted.fold(0, (s, i) => s + (double.tryParse(i.igstAmt) ?? 0));
 
-  String _format(double amt) {
+  static String _format(double amt) {
     return amt.toFormattedCurrency();
   }
 
@@ -278,8 +285,8 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         ],
       ),
       actions: [
-        // Only PDF icon — opens the bill-level report
-        if (kPdfReady) _appBarPdfButton(),
+        // The server prints only a document that has an approval.
+        if (_approvalId.isNotEmpty) _appBarPdfButton(),
         SizedBox(width: 8),
       ],
     );
@@ -385,9 +392,225 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             ..._items.map(_itemCard),
           _sectionHeader('Totals'),
           _totalsCard(),
+          if (_settled.isNotEmpty) ...[
+            _sectionHeader('Bill-wise allocation'),
+            _allocationCard(),
+          ],
+          if (_attachments.isNotEmpty) ...[
+            _sectionHeader('Attachments'),
+            _attachmentsCard(),
+          ],
+          if (_approvalId.isNotEmpty) _openApprovalCard(),
         ],
       ),
     );
+  }
+
+  // ── Allocation, attachments, approval ─────────────────────────────────────
+  List<Map<String, dynamic>> _settled = [];
+  String _settledTotal = '';
+  List<Map<String, dynamic>> _attachments = [];
+  String _approvalId = '';
+
+  /// The attachment being downloaded; empty when none is.
+  String _opening = '';
+
+  void _readLinks(Map<String, dynamic> data) {
+    final settlements = data['settlements'];
+    final rows = settlements is Map ? settlements['rows'] as List? : null;
+    _settled = [
+      for (final r in rows ?? const [])
+        if (r is Map) Map<String, dynamic>.from(r),
+    ];
+    _settledTotal = settlements is Map ? '${settlements['total'] ?? ''}' : '';
+    _attachments = [
+      for (final a in data['attachments'] as List? ?? const [])
+        if (a is Map) Map<String, dynamic>.from(a),
+    ];
+    final approval = data['approval'];
+    _approvalId = approval is Map
+        ? approval['approvalRequestId']?.toString() ?? ''
+        : '';
+  }
+
+  static String _money(Object? value) {
+    final amount = double.tryParse('$value');
+    return amount == null ? '-' : '₹ ${_format(amount)}';
+  }
+
+  static String _day(Object? value) {
+    final date = DateTime.tryParse('${value ?? ''}');
+    return date == null ? '' : DateFormat('dd-MMM-yyyy').format(date);
+  }
+
+  static String _size(Object? value) {
+    final bytes = int.tryParse('${value ?? ''}');
+    if (bytes == null) return '';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  /// A name, a line under it and something on the right.
+  Widget _linkRow(String title, String subtitle, Widget end) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: appTextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF111827),
+                  ),
+                ),
+                if (subtitle.isNotEmpty)
+                  Text(
+                    subtitle,
+                    style: appTextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(width: 12),
+          end,
+        ],
+      ),
+    );
+  }
+
+  Widget _amountText(Object? value) => Text(
+    _money(value),
+    style: appTextStyle(
+      fontSize: 15,
+      fontWeight: FontWeight.w700,
+      color: Color(0xFF111827),
+    ),
+  );
+
+  Widget _allocationCard() {
+    return _card(
+      child: Column(
+        children: [
+          for (final r in _settled)
+            _linkRow(
+              '${r['number'] ?? r['documentType'] ?? ''}',
+              [
+                '${r['documentType'] ?? ''}',
+                _day(r['date']),
+              ].where((s) => s.isNotEmpty).join(' · '),
+              _amountText(r['amount']),
+            ),
+          Divider(height: 16, thickness: 0.6, color: Color(0xFFE5E7EB)),
+          _linkRow('Total', '', _amountText(_settledTotal)),
+        ],
+      ),
+    );
+  }
+
+  Widget _attachmentsCard() {
+    return _card(
+      child: Column(
+        children: [
+          for (final a in _attachments)
+            InkWell(
+              onTap: () => _openAttachment('${a['attachmentId'] ?? ''}'),
+              child: _linkRow(
+                '${a['name'] ?? 'File'}',
+                [
+                  _size(a['size']),
+                  '${a['uploadedBy'] ?? ''}',
+                ].where((s) => s.isNotEmpty).join(' · '),
+                _opening == '${a['attachmentId']}'
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(Icons.attach_file_rounded, color: kBrandColor),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openAttachment(String attachmentId) async {
+    if (attachmentId.isEmpty || _opening.isNotEmpty) return;
+    setState(() => _opening = attachmentId);
+    try {
+      final path = await (widget.repository ?? BillDetailRepository())
+          .downloadAttachment(
+            documentType: widget.regType,
+            documentId: widget.transactionId,
+            attachmentId: attachmentId,
+          );
+      final opened = await OpenFilex.open(path);
+      if (opened.type != ResultType.done) {
+        AppToast.show(
+          'No app on this phone can open this file',
+          kind: ToastKind.bad,
+        );
+      }
+    } catch (e, s) {
+      if (e is! ApiException) {
+        AppErrorReporter.report(e, s, reason: 'Attachment failed: $e');
+      }
+      AppToast.show(
+        e is ApiException ? e.message : 'Could not open the file.',
+        kind: ToastKind.bad,
+      );
+    } finally {
+      if (mounted) setState(() => _opening = '');
+    }
+  }
+
+  Widget _openApprovalCard() {
+    return Padding(
+      padding: EdgeInsets.only(top: 20),
+      child: InkWell(
+        onTap: _openApproval,
+        child: _card(
+          child: _linkRow(
+            'Open approval',
+            '',
+            Icon(Icons.chevron_right_rounded, color: kBrandColor),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openApproval() async {
+    final type = BillDetailRepository.documentType(widget.regType);
+    final code = ApprovalTypeModel.codeForEntity(type);
+    // The approval screen works through its type's view model; make one for
+    // this request if none is open. What may be done comes from its details.
+    final made = !Get.isRegistered<ApprovalListViewModel>(tag: code);
+    if (made) {
+      Get.put(
+        ApprovalListViewModel(
+          code: code,
+          entityType: type,
+          canApprove: false,
+          loadList: false,
+        ),
+        tag: code,
+      );
+    }
+    await Get.toNamed(
+      AppRoutes.approvalDetail,
+      arguments: {'code': code, 'id': _approvalId},
+    );
+    // It knows no list and no rights: the Approvals tab must not reuse it.
+    if (made) await Get.delete<ApprovalListViewModel>(tag: code);
   }
 
   // ── Section header ────────────────────────────────────────────────────────
@@ -569,8 +792,6 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
             children: [
               if (item.side.isEmpty) ...[
                 _infoRow('Qty', item.formattedQty),
-                if (widget.regType.toLowerCase().contains('order'))
-                  _infoRow('Short Close Qty', item.formattedShortCloseQty),
                 _infoRow(
                   'Rate',
                   _perUnit(item.formattedRate, item.umSymbolPri),

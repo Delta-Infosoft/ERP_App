@@ -13,6 +13,7 @@ class ScopeRepository {
   /// choice (no longer allowed, year gone), the choice is dropped and the default is used.
   static Future<Map<String, dynamic>> bootstrap(ApiClient api) async {
     final requestedCompanyId = PrefConfig.companyId;
+    final requestedYearId = PrefConfig.fiscalYearId;
     final requestBody = PrefConfig.scopeBody;
     final sw = Stopwatch()..start();
     if (kDebugMode) {
@@ -50,8 +51,9 @@ class ScopeRepository {
       }
       rethrow;
     }
-    // A newer company switch happened while this request was in flight: never overwrite it.
-    if (PrefConfig.companyId != requestedCompanyId) {
+    // A newer company or year switch happened while this request was in flight: never overwrite it.
+    if (PrefConfig.companyId != requestedCompanyId ||
+        PrefConfig.fiscalYearId != requestedYearId) {
       if (kDebugMode) {
         debugPrint(
           '[Bootstrap] stale ignored requested=$requestedCompanyId '

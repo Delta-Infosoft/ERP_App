@@ -6,11 +6,11 @@ import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/approvals/model/approval_document_model.dart';
 import 'package:erp_app/approvals/model/approval_hub_model.dart';
 import 'package:erp_app/approvals/repository/approvals_repository.dart';
+import 'package:erp_app/approvals/repository/share_document_pdf.dart';
 import 'package:erp_app/approvals/viewmodel/approvals_viewmodel.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:get/get.dart';
-import 'package:printing/printing.dart';
 
 class ApprovalListViewModel extends GetxController {
   ApprovalListViewModel({
@@ -18,6 +18,7 @@ class ApprovalListViewModel extends GetxController {
     String? entityType,
     required this.canApprove,
     ApprovalsRepository? repository,
+    this.loadList = true,
   }) : entityType = (entityType != null && entityType.isNotEmpty)
            ? entityType
            : code,
@@ -26,6 +27,9 @@ class ApprovalListViewModel extends GetxController {
   final String code;
   final String entityType;
   final bool canApprove;
+
+  /// False when only one document's detail is opened: the list is not asked for.
+  final bool loadList;
   final ApprovalsRepository _repository;
 
   static const filters = [
@@ -57,7 +61,11 @@ class ApprovalListViewModel extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    load();
+    if (loadList) {
+      load();
+    } else {
+      isLoading.value = false;
+    }
   }
 
   Future<void> load() async {
@@ -211,41 +219,8 @@ class ApprovalListViewModel extends GetxController {
     }
   }
 
-  bool _printing = false;
-
-  /// Opens the share sheet with the PDF, to print, save or send it.
-  Future<void> printDoc(String id, String number) async {
-    if (id.isEmpty || _printing) return;
-    _printing = true;
-    try {
-      AppToast.show('Getting the PDF…');
-      final res = await _repository.printDocument(id);
-      final name = number.replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-');
-      final file = '${name.isEmpty ? 'document' : name}.pdf';
-      final pdf = res.pdf;
-      if (pdf != null) {
-        await Printing.sharePdf(bytes: pdf, filename: file);
-      } else {
-        await Printing.layoutPdf(
-          name: file,
-          // The package's one way to print HTML.
-          // ignore: deprecated_member_use
-          onLayout: (format) =>
-              Printing.convertHtml(format: format, html: res.html),
-        );
-      }
-    } catch (e, s) {
-      if (e is! ApiException) {
-        AppErrorReporter.report(e, s, reason: 'Print failed: $e');
-      }
-      AppToast.show(
-        e is ApiException ? e.message : 'Could not print document.',
-        kind: ToastKind.bad,
-      );
-    } finally {
-      _printing = false;
-    }
-  }
+  Future<void> printDoc(String id, String number) =>
+      shareDocumentPdf(id, number, repository: _repository);
 
   Future<void> _afterChange(List<String> ids) async {
     selected.clear();

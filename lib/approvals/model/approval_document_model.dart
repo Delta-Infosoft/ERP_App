@@ -68,7 +68,12 @@ class ApprovalLineModel {
       unit: pickStr(['unit', 'uom', 'unitName']),
       qty: pickNum(['qty', 'quantity', 'requestedQty', 'approvedQty']) ?? 0,
       rate: pickNum(['rate', 'price', 'unitPrice']) ?? 0,
-      amount: pickNum(['amount', 'total', 'netAmount', 'lineTotal']),
+      // A voucher line has a debit or a credit instead: the side that is filled.
+      amount:
+          pickNum(['amount', 'total', 'netAmount', 'lineTotal']) ??
+          [
+            for (final k in ['dr', 'debit', 'cr', 'credit']) pickNum([k]),
+          ].whereType<double>().where((v) => v != 0).firstOrNull,
     );
   }
 }

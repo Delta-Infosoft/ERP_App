@@ -3,14 +3,21 @@
 // Uses live `documents/get` (and `documents/attachment`), keeping static `_details` fallback
 // only for legacy numeric IDs of modules not yet converted to live APIs.
 
+import 'dart:io';
+
 import 'package:erp_app/CONSTANT/API_URL.dart';
 import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/scope/repository/scope_repository.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 class BillDetailRepository {
   BillDetailRepository({ApiClient? api}) : _api = api ?? ApiClient();
 
   final ApiClient _api;
+
+  /// The server's document type for what a register calls it.
+  static String documentType(String regType) => _docTypeFor(regType);
 
   static String _docTypeFor(String regType) => switch (regType) {
     'Sales' => 'SalesInvoice',
@@ -177,6 +184,13 @@ class BillDetailRepository {
       'status': '200',
       'result': mapped,
       'amountLabel': amountLabel,
+      'attachments': [
+        for (final a in json['attachments'] as List? ?? const [])
+          if (a is Map) Map<String, dynamic>.from(a),
+      ],
+      'settlements': json['settlements'],
+      // Sent only when this person may open the request in Approvals.
+      'approval': json['approval'],
       // The document's foot as the server draws it (taxable, GST, round off).
       if (doc['foreignCurrency'] != true) 'totals': details['totals'],
       // The document's own total, round-off included. A foreign one is left to
@@ -208,6 +222,47 @@ class BillDetailRepository {
         json['expiresInSeconds']?.toString() ?? '',
       ),
     );
+  }
+
+  /// Downloads an attachment into the app's temporary folder and returns the
+  /// file's path. The link is used at once and not kept.
+  Future<String> downloadAttachment({
+    required String documentType,
+    required String documentId,
+    required String attachmentId,
+  }) async {
+    final file = await getAttachmentUrl(
+      documentType: documentType,
+      documentId: documentId,
+      attachmentId: attachmentId,
+    );
+    if (file.url.isEmpty) throw const ApiException('The file has no link.');
+    final http.Response res;
+    // The link itself is never printed: it opens the file without signing in.
+    final trace = ApiTrace('GET attachment file', file.name);
+    try {
+      res = await http
+          .get(Uri.parse(ApiUrl.baseUrl).resolve(file.url))
+          .timeout(const Duration(seconds: 60));
+    } catch (e) {
+      // Only the kind of error: its words can hold the link.
+      trace.fail(e.runtimeType);
+      throw const ApiException(ApiClient.unreachable);
+    }
+    trace.answer(res.statusCode, '${res.bodyBytes.length} bytes');
+    if (res.statusCode != 200) {
+      throw const ApiException('Could not download the file.');
+    }
+    // The name comes from the server: keep it to a plain file name.
+    final name = file.name.split(RegExp(r'[/\\]')).last;
+    final folder = await Directory(
+      '${(await getTemporaryDirectory()).path}/attachments/$attachmentId',
+    ).create(recursive: true);
+    final saved = File(
+      '${folder.path}/${name.isEmpty || name.startsWith('.') ? 'file' : name}',
+    );
+    await saved.writeAsBytes(res.bodyBytes);
+    return saved.path;
   }
 
   static const Map<String, List<Map<String, dynamic>>> _details = {

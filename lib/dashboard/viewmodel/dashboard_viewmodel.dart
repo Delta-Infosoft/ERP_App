@@ -75,11 +75,15 @@ class DashboardViewModel extends GetxController {
     if (start.yearName.isNotEmpty) selectedYear.value = start.yearName;
   }
 
+  /// The company list handed to the Home built after a switch, so it can be
+  /// changed again while that one is still loading.
+  static List<ScopeCompany> _carried = const [];
+
   Future<void> selectCompany(int index) async {
-    final start = _repository.start;
-    if (start == null || index < 0 || index >= companies.length) return;
+    if (index < 0 || index >= companies.length) return;
     final c = companies[index];
-    if (c.id == start.companyId) return;
+    if (c.id == PrefConfig.companyId) return;
+    _carried = companies.toList();
     // A new company opens on its own running year.
     await ScopeSwitcher.switchTo(
       companyId: c.id,
@@ -95,6 +99,7 @@ class DashboardViewModel extends GetxController {
     if (start == null || index < 0 || index >= years.length) return;
     final y = years[index];
     if (y.id == start.fiscalYearId) return;
+    _carried = companies.toList();
     await ScopeSwitcher.switchTo(
       companyId: start.companyId,
       companyName: start.companyName,
@@ -120,6 +125,8 @@ class DashboardViewModel extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    companies.assignAll(_carried);
+    _carried = const [];
     load();
   }
 

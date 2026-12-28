@@ -56,7 +56,10 @@ class ApiClient {
     final token = auth ? PrefConfig.token : '';
     final key = '$token $url ${jsonEncode(body)}';
     final running = _running[key];
-    if (running != null) return running;
+    if (running != null) {
+      _log('[API] ↩️ ${_name(url)} is already running, not sent again');
+      return running;
+    }
     late final Future<Map<String, dynamic>> call;
     call = _send(url, body, token, timeout: timeout).whenComplete(() {
       if (identical(_running[key], call)) _running.remove(key);
@@ -76,7 +79,7 @@ class ApiClient {
     final int status;
     int? wait;
     final Map<String, dynamic> json;
-    _log('➡️ POST $url\n   ${_safe(body)}');
+    final trace = ApiTrace('POST ${_name(url)}', _safe(body));
     try {
       final res = await _client
           .post(
@@ -90,11 +93,12 @@ class ApiClient {
           .timeout(timeout);
       status = res.statusCode;
       wait = int.tryParse(res.headers['retry-after'] ?? '');
-      _log('⬅️ $status $url\n   ${_safeText(res.bodyBytes)}');
+      trace.answer(status, _safeText(res.bodyBytes));
       json = res.bodyBytes.length > _backgroundFrom
           ? await compute(_decode, res.bodyBytes)
           : _decode(res.bodyBytes);
     } catch (e, s) {
+      trace.fail(e);
       // No network, timed out, or the answer is not JSON.
       AppErrorReporter.report(e, s, reason: 'API call failed');
       final text = e.toString();
@@ -106,6 +110,7 @@ class ApiClient {
       throw ApiException(unreachable, lost: !notSent);
     }
     if (status < 200 || status >= 300) {
+      trace.fail('${json['code'] ?? ''} ${json['error'] ?? ''}'.trim());
       _refuse(json, status, wait, token);
     }
     return json;
@@ -146,7 +151,7 @@ class ApiClient {
     final token = PrefConfig.token;
     final http.Response res;
     Map<String, dynamic> error = const {};
-    _log('➡️ POST $url\n   ${_safe(body)}');
+    final trace = ApiTrace('POST ${_name(url)}', _safe(body));
     try {
       res = await _client
           .post(
@@ -158,13 +163,15 @@ class ApiClient {
             body: jsonEncode(body),
           )
           .timeout(timeout);
-      _log('⬅️ ${res.statusCode} $url (${res.bodyBytes.length} bytes)');
+      trace.answer(res.statusCode, '${res.bodyBytes.length} bytes');
       if (res.statusCode != 200) error = _decode(res.bodyBytes);
     } catch (e, s) {
+      trace.fail(e);
       AppErrorReporter.report(e, s, reason: 'API call failed');
       throw ApiException(unreachable);
     }
     if (res.statusCode != 200) {
+      trace.fail('${error['code'] ?? ''} ${error['error'] ?? ''}'.trim());
       _refuse(
         error,
         res.statusCode,
@@ -176,6 +183,12 @@ class ApiClient {
   }
 
   // ── Debug prints (debug builds only) ──
+
+  /// `…/api/mobile/v1/reports/run` → `reports/run`.
+  static String _name(String url) {
+    final path = Uri.tryParse(url)?.path ?? url;
+    return path.replaceFirst(RegExp(r'^.*?/api/(mobile/v1/)?'), '');
+  }
 
   /// Never printed: passwords, tokens and codes.
   static const Set<String> _secret = {
@@ -190,6 +203,8 @@ class ApiClient {
     'manualKey',
     'qr',
     'uri',
+    // A short-lived download link opens the file without signing in.
+    'url',
   };
 
   static Object? _hide(Object? value) {
@@ -226,4 +241,29 @@ class ApiClient {
       );
     }
   }
+}
+
+/// The debug lines of one request. Search the log for `[API]`; the number pairs
+/// a request with its answer. Never give it a token, password or signed link.
+class ApiTrace {
+  ApiTrace(this.name, [String request = ''])
+    : number = ++_count,
+      _watch = Stopwatch()..start() {
+    ApiClient._log('[API] ➡️ #$number $name $request'.trimRight());
+  }
+
+  static int _count = 0;
+
+  final String name;
+  final int number;
+  final Stopwatch _watch;
+
+  String get _time => '${_watch.elapsedMilliseconds} ms';
+
+  void answer(int status, String body) => ApiClient._log(
+    '[API] ⬅️ #$number $status $name · $_time\n   $body'.trimRight(),
+  );
+
+  void fail(Object why) =>
+      ApiClient._log('[API] ❌ #$number $name · $_time · $why');
 }

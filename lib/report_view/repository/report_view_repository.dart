@@ -268,7 +268,40 @@ class ReportViewRepository {
     return null;
   }
 
+  /// The server's ledger search leaves out customers and suppliers, which are
+  /// ledgers too, so a ledger box asks the party search as well.
   Future<({List<EntryRecordModel> records, String message})> findRecords({
+    String companyId = '',
+    String fiscalYearId = '',
+    required String kind,
+    String search = '',
+    int limit = 20,
+  }) async {
+    Future<({List<EntryRecordModel> records, String message})> find(
+      String kind,
+    ) => _find(
+      companyId: companyId,
+      fiscalYearId: fiscalYearId,
+      kind: kind,
+      search: search,
+      limit: limit,
+    );
+    if (kind != 'ledger') return find(kind);
+    final both = await Future.wait([find('ledger'), find('party')]);
+    final records =
+        {
+          for (final res in both)
+            for (final r in res.records) r.id: r,
+        }.values.toList()..sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+    return (
+      records: records,
+      message: records.isEmpty ? both.first.message : '',
+    );
+  }
+
+  Future<({List<EntryRecordModel> records, String message})> _find({
     String companyId = '',
     String fiscalYearId = '',
     required String kind,
@@ -293,9 +326,10 @@ class ReportViewRepository {
   }
 
   /// The choices a search list shows before anything is typed. The record search
-  /// needs two letters, so ledgers come from the trial balance and parties from
-  /// the outstanding report. They carry no id; the picker looks it up.
-  static const _listed = {'ledger', 'party', 'customer', 'vendor'};
+  /// needs two letters, so ledgers come from the trial balance, parties from
+  /// the outstanding report and items from the stock report. They carry no id;
+  /// the picker looks it up.
+  static const _listed = {'ledger', 'party', 'customer', 'vendor', 'item'};
 
   static bool canList(String kind) => _listed.contains(kind);
 
@@ -305,12 +339,18 @@ class ReportViewRepository {
     String fiscalYearId = '',
   }) async {
     final ledger = kind == 'ledger';
+    final item = kind == 'item';
     final res = await runReport(
       companyId: companyId,
       fiscalYearId: fiscalYearId,
-      report: ledger ? 'trial_balance' : 'party_outstanding',
+      report: ledger
+          ? 'trial_balance'
+          : item
+          ? 'stock_position'
+          : 'party_outstanding',
       filters: {
-        if (!ledger)
+        if (item) 'groupBy': 'item',
+        if (!ledger && !item)
           'side': switch (kind) {
             'customer' => 'receivable',
             'vendor' => 'payable',
@@ -319,7 +359,11 @@ class ReportViewRepository {
         'top': 500,
       },
     );
-    final name = ledger ? 'ledger' : 'party';
+    final name = ledger
+        ? 'ledger'
+        : item
+        ? 'item'
+        : 'party';
     final found = <String, String>{
       for (final row in res.rows)
         if ('${row[name] ?? ''}'.trim().isNotEmpty)

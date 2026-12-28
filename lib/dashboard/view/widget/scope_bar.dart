@@ -26,6 +26,8 @@ class ScopeBar extends StatelessWidget {
               text: vm.selectedCompany.value,
               tooltip: 'Switch company',
               onTap: () async {
+                // Not loaded yet: an empty sheet would be of no use.
+                if (vm.companies.isEmpty) return;
                 final i = await showOptionPicker(
                   context,
                   title: 'Switch company',
@@ -44,6 +46,7 @@ class ScopeBar extends StatelessWidget {
               text: vm.selectedYear.value,
               tooltip: 'Financial year',
               onTap: () async {
+                if (vm.years.isEmpty) return;
                 final i = await showOptionPicker(
                   context,
                   title: 'Financial year',

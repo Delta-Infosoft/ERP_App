@@ -77,6 +77,8 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
       'IND' => 'Indenting store',
       _ => 'Supplier',
     };
+    // Other types (vouchers, opened from their bill) have no supplier or GST.
+    final isTrade = const ['PO', 'SO', 'GRN', 'RC', 'IND'].contains(_code);
 
     return Obx(() {
       final detail = _vm.detail.value?.request.id == _id
@@ -150,7 +152,7 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                isLedger ? doc.entityLabel : party,
+                                isLedger || !isTrade ? doc.entityLabel : party,
                                 style: b.font(size: 13, color: b.textMuted),
                               ),
                             ),
@@ -183,7 +185,7 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
                         const SizedBox(height: 6),
                         Text(
                           lines.isNotEmpty
-                              ? '${isIndent ? '' : 'Incl. GST · '}${lines.length} item${lines.length == 1 ? '' : 's'}'
+                              ? '${isIndent || !isTrade ? '' : 'Incl. GST · '}${lines.length} item${lines.length == 1 ? '' : 's'}'
                               : (doc.stepLabel.isNotEmpty
                                     ? doc.stepLabel
                                     : d.name),
@@ -273,13 +275,19 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
                                       weight: FontWeight.w600,
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    d.hasRate
-                                        ? '${_qty(l.qty)} ${l.unit} × ${AmountFormat.inr(l.rate)}'
-                                        : '${_qty(l.qty)} ${l.unit}',
-                                    style: b.font(size: 12, color: b.textMuted),
-                                  ),
+                                  // A voucher line has no quantity.
+                                  if (l.qty != 0 || l.rate != 0) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      d.hasRate
+                                          ? '${_qty(l.qty)} ${l.unit} × ${AmountFormat.inr(l.rate)}'
+                                          : '${_qty(l.qty)} ${l.unit}',
+                                      style: b.font(
+                                        size: 12,
+                                        color: b.textMuted,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),

@@ -105,6 +105,7 @@ class EntryFormScreen extends StatelessWidget {
           title: f.label,
           kind: f.recordKind.isEmpty ? 'party' : f.recordKind,
           initialSelected: vm.multiRecords[f.key] ?? const [],
+          allFn: vm.allRecords(f.recordKind.isEmpty ? 'party' : f.recordKind),
           searchFn: (q) => vm.findRecords(
             kind: f.recordKind.isEmpty ? 'party' : f.recordKind,
             search: q,
@@ -118,6 +119,7 @@ class EntryFormScreen extends StatelessWidget {
         context,
         title: addAsNewLine ? 'Add ${f.label}' : f.label,
         kind: f.recordKind.isEmpty ? 'item' : f.recordKind,
+        allFn: vm.allRecords(f.recordKind.isEmpty ? 'item' : f.recordKind),
         searchFn: (q) => vm.findRecords(
           kind: f.recordKind.isEmpty ? 'item' : f.recordKind,
           search: q,
@@ -425,6 +427,7 @@ Future<EntryRecordModel?> _showRecordPickerSheet(
   BuildContext context, {
   required String title,
   required String kind,
+  Future<List<EntryRecordModel>> Function()? allFn,
   required Future<({List<EntryRecordModel> records, String message})> Function(
     String query,
   )
@@ -437,8 +440,12 @@ Future<EntryRecordModel?> _showRecordPickerSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (sheet) =>
-        _RecordPickerSheet(title: title, kind: kind, searchFn: searchFn),
+    builder: (sheet) => _RecordPickerSheet(
+      title: title,
+      kind: kind,
+      allFn: allFn,
+      searchFn: searchFn,
+    ),
   );
 }
 
@@ -446,6 +453,7 @@ Future<List<EntryRecordModel>?> _showMultiRecordPickerSheet(
   BuildContext context, {
   required String title,
   required String kind,
+  Future<List<EntryRecordModel>> Function()? allFn,
   required List<EntryRecordModel> initialSelected,
   required Future<({List<EntryRecordModel> records, String message})> Function(
     String query,
@@ -464,6 +472,7 @@ Future<List<EntryRecordModel>?> _showMultiRecordPickerSheet(
       kind: kind,
       multi: true,
       initialSelected: initialSelected,
+      allFn: allFn,
       searchFn: searchFn,
     ),
   );
@@ -474,6 +483,9 @@ class _RecordPickerSheet extends StatefulWidget {
   final String kind;
   final bool multi;
   final List<EntryRecordModel> initialSelected;
+
+  /// Lists everything before anything is typed.
+  final Future<List<EntryRecordModel>> Function()? allFn;
   final Future<({List<EntryRecordModel> records, String message})> Function(
     String query,
   )
@@ -484,6 +496,7 @@ class _RecordPickerSheet extends StatefulWidget {
     required this.kind,
     this.multi = false,
     this.initialSelected = const [],
+    this.allFn,
     required this.searchFn,
   });
 
@@ -507,6 +520,8 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
     }
     if (widget.kind == 'store') {
       _runSearch('');
+    } else if (widget.allFn != null) {
+      _showAll();
     } else {
       _message = 'Type at least 2 letters to search';
     }
@@ -519,6 +534,74 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
     super.dispose();
   }
 
+  List<EntryRecordModel>? _all;
+
+  Future<void> _showAll() async {
+    setState(() => _loading = true);
+    try {
+      _all = await widget.allFn!();
+    } catch (_) {
+      // No right to that report: searching by name still works.
+    }
+    if (!mounted || _ctrl.text.trim().length >= 2) return;
+    _narrow(_ctrl.text.trim());
+  }
+
+  /// Too short to search: narrows the full list instead.
+  void _narrow(String typed) {
+    final part = typed.toLowerCase();
+    setState(() {
+      _records = [
+        for (final r in _all ?? const <EntryRecordModel>[])
+          if (r.name.toLowerCase().contains(part)) r,
+      ];
+      _message = _records.isEmpty ? 'Type at least 2 letters to search' : '';
+      _loading = false;
+    });
+  }
+
+  /// A name from the full list has a name only; its id, unit and decimals are
+  /// looked up.
+  Future<void> _select(EntryRecordModel record) async {
+    var found = record;
+    if (record.id.isEmpty) {
+      final name = record.name.trim().toLowerCase();
+      final already = _picked.values.toList().firstWhereOrNull(
+        (r) => r.name.trim().toLowerCase() == name,
+      );
+      if (already != null) {
+        setState(() => _picked.remove(already.id));
+        return;
+      }
+      try {
+        final res = await widget.searchFn(record.name);
+        if (!mounted) return;
+        final match = res.records.firstWhereOrNull(
+          (r) => r.name.trim().toLowerCase() == name,
+        );
+        if (match == null) {
+          AppToast.show('Could not select this name', kind: ToastKind.bad);
+          return;
+        }
+        found = match;
+      } catch (e) {
+        if (!mounted) return;
+        AppToast.show(
+          e is ApiException ? e.message : 'Could not select this name',
+          kind: ToastKind.bad,
+        );
+        return;
+      }
+    }
+    if (!widget.multi) {
+      Navigator.of(context).pop(found);
+      return;
+    }
+    setState(() {
+      if (_picked.remove(found.id) == null) _picked[found.id] = found;
+    });
+  }
+
   Future<void> _runSearch(String query) async {
     setState(() {
       _loading = true;
@@ -526,7 +609,8 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
     });
     try {
       final res = await widget.searchFn(query);
-      if (!mounted) return;
+      // An answer for text that has since changed is dropped.
+      if (!mounted || query != _ctrl.text.trim()) return;
       setState(() {
         _records = res.records;
         _message = res.message.isNotEmpty
@@ -548,10 +632,7 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
     _debounce?.cancel();
     final q = val.trim();
     if (widget.kind != 'store' && q.length < 2) {
-      setState(() {
-        _records = const [];
-        _message = 'Type at least 2 letters to search';
-      });
+      _narrow(q);
       return;
     }
     _debounce = Timer(const Duration(milliseconds: 300), () => _runSearch(q));
@@ -610,7 +691,7 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
                       controller: _ctrl,
                       hint: widget.kind == 'store'
                           ? 'Filter ${widget.title.toLowerCase()}...'
-                          : 'Search ${widget.title.toLowerCase()} (min 2 letters)...',
+                          : 'Search ${widget.title.toLowerCase()}...',
                       onChanged: _onChanged,
                     ),
                   ],
@@ -636,7 +717,9 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
                         itemBuilder: (_, i) {
                           final r = _records[i];
-                          final isSelected = _picked.containsKey(r.id);
+                          final isSelected = r.id.isNotEmpty
+                              ? _picked.containsKey(r.id)
+                              : _picked.values.any((p) => p.name == r.name);
                           final sub = [
                             if (r.code.isNotEmpty) r.code,
                             if (r.unit.isNotEmpty) r.unit,
@@ -648,19 +731,7 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
                               horizontal: 12,
                               vertical: 10,
                             ),
-                            onTap: () {
-                              if (!widget.multi) {
-                                Navigator.of(context).pop(r);
-                              } else {
-                                setState(() {
-                                  if (isSelected) {
-                                    _picked.remove(r.id);
-                                  } else {
-                                    _picked[r.id] = r;
-                                  }
-                                });
-                              }
-                            },
+                            onTap: () => _select(r),
                             child: Row(
                               children: [
                                 Expanded(

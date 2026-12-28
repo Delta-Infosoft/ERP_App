@@ -13,11 +13,22 @@ import 'package:erp_app/home/view/widget/bottom_nav.dart';
 import 'package:erp_app/home/viewmodel/home_viewmodel.dart';
 import 'package:erp_app/items/view/items_screen.dart';
 import 'package:erp_app/reports/view/reports_screen.dart';
+import 'package:erp_app/scope/viewmodel/scope_switcher.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
+
+  /// A company or year change builds everything under Home afresh, in place:
+  /// the old tabs go and the new ones make their own viewmodels.
+  @override
+  Widget build(BuildContext context) =>
+      Obx(() => _HomeShell(key: ValueKey(ScopeSwitcher.generation.value)));
+}
+
+class _HomeShell extends StatelessWidget {
+  const _HomeShell({super.key});
 
   static const List<Widget> _tabs = [
     DashboardScreen(),
