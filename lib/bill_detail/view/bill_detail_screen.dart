@@ -9,6 +9,7 @@ import 'package:erp_app/approvals/model/approval_hub_model.dart';
 import 'package:erp_app/approvals/repository/share_document_pdf.dart';
 import 'package:erp_app/approvals/viewmodel/approval_list_viewmodel.dart';
 import 'package:erp_app/bill_detail/repository/bill_detail_repository.dart';
+import 'package:erp_app/scope/repository/scope_repository.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:intl/intl.dart';
@@ -136,7 +137,25 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
     }
   }
 
-  void _openBillPdf() => shareDocumentPdf(_approvalId, widget.billNo);
+  Future<void> _openBillPdf() async {
+    await shareAnyDocumentPdf(
+      regType: widget.regType,
+      documentId: widget.transactionId,
+      number: widget.billNo,
+      approvalRequestId: _approvalId,
+      repository: widget.repository,
+    );
+    // The button goes if the server turned out not to print this document.
+    if (mounted) setState(() {});
+  }
+
+  /// Any document that opened; on an older server only one with an approval.
+  bool get _canPrint =>
+      _approvalId.isNotEmpty ||
+      (!ScopeRepository.documentPrintMissing &&
+          widget.transactionId.isNotEmpty &&
+          !_isLoading &&
+          _error == null);
 
   void _openItemPdf(BillDetailItemModel item) {
     var url = item.rptPathDecoded.trim();
@@ -285,8 +304,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         ],
       ),
       actions: [
-        // The server prints only a document that has an approval.
-        if (_approvalId.isNotEmpty) _appBarPdfButton(),
+        if (_canPrint) _appBarPdfButton(),
         SizedBox(width: 8),
       ],
     );

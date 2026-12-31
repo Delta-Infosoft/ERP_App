@@ -16,11 +16,13 @@ import 'package:erp_app/common/utils/amount_format.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
 import 'package:erp_app/common/widget/app_text_field.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
+import 'package:erp_app/common/widget/app_loader.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
 import 'package:erp_app/common/widget/form_widgets.dart';
 import 'package:erp_app/common/widget/pagination_bar.dart';
 import 'package:erp_app/entry/model/entry_form_field_model.dart';
 import 'package:erp_app/report_view/model/report_view_model.dart';
+import 'package:erp_app/report_view/view/widget/report_note_card.dart';
 import 'package:erp_app/report_view/viewmodel/report_view_viewmodel.dart';
 import 'package:erp_app/reports/model/report_group_model.dart';
 import 'package:flutter/material.dart';
@@ -196,61 +198,53 @@ class ReportViewScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  // The cash and bank books list every account here, after
-                  // the dates the date bar already shows.
-                  if (res.subtitle.isNotEmpty &&
-                      vm.id != 'cash_bank_position') ...[
-                    Text(
-                      res.subtitle,
-                      style: b.font(size: 12, color: b.textMuted),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  if (res.kpis.isNotEmpty) ...[
-                    TwoColumnGrid(
-                      children: [
-                        for (var i = 0; i < res.kpis.length; i++)
-                          _ReportKpiCard(k: res.kpis[i], index: i),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  for (final chart in res.charts) ...[
-                    _ReportChartCard(chart: chart),
-                    const SizedBox(height: 12),
-                  ],
-                  if (res.message.isNotEmpty && res.rows.isEmpty)
-                    AppCard(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        res.message,
-                        textAlign: TextAlign.center,
-                        style: b.font(size: 13, color: b.textMuted),
+                  if (vm.isChanging.value)
+                    const AppLoader(padding: EdgeInsets.symmetric(vertical: 60))
+                  else ...[
+                    // The cash and bank books list every account here, after
+                    // the dates the date bar already shows.
+                    if (res.subtitle.isNotEmpty &&
+                        vm.id != 'cash_bank_position') ...[
+                      Text(
+                        res.subtitle,
+                        style: b.font(size: 12, color: b.textMuted),
                       ),
-                    )
-                  else if (res.columns.isNotEmpty && res.rows.isNotEmpty)
-                    _PagedReportTable(
-                      columns: res.columns,
-                      rows: res.rows,
-                      totals: res.totals,
-                      onOpenRow: vm.openRow,
-                    ),
-                  if (res.notes.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: 10),
+                    ],
+                    if (res.kpis.isNotEmpty) ...[
+                      TwoColumnGrid(
                         children: [
-                          for (final n in res.notes) ...[
-                            Text(
-                              n,
-                              style: b.font(size: 12, color: b.textMuted),
-                            ),
-                            const SizedBox(height: 4),
-                          ],
+                          for (var i = 0; i < res.kpis.length; i++)
+                            _ReportKpiCard(k: res.kpis[i], index: i),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                    ],
+                    for (final chart in res.charts) ...[
+                      _ReportChartCard(chart: chart),
+                      const SizedBox(height: 12),
+                    ],
+                    if (res.message.isNotEmpty && res.rows.isEmpty)
+                      AppCard(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          res.message,
+                          textAlign: TextAlign.center,
+                          style: b.font(size: 13, color: b.textMuted),
+                        ),
+                      )
+                    else if (res.columns.isNotEmpty && res.rows.isNotEmpty)
+                      _PagedReportTable(
+                        columns: res.columns,
+                        rows: res.rows,
+                        totals: res.totals,
+                        onOpenRow: vm.openRow,
+                      ),
+                    if (res.notes.isNotEmpty) const SizedBox(height: 10),
+                    for (final n in res.notes) ...[
+                      ReportNoteCard(note: n),
+                      const SizedBox(height: 8),
+                    ],
                   ],
                 ],
               );
@@ -818,8 +812,9 @@ class _ReportTableCard extends StatelessWidget {
         final painter = TextPainter(
           text: TextSpan(
             text: text,
-            style: DefaultTextStyle.of(context).style
-                .merge(b.font(size: size, weight: FontWeight.w700)),
+            style: DefaultTextStyle.of(
+              context,
+            ).style.merge(b.font(size: size, weight: FontWeight.w700)),
           ),
           maxLines: 1,
           textDirection: Directionality.of(context),

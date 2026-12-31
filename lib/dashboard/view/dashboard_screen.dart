@@ -6,13 +6,13 @@ import 'package:erp_app/common/upgrade/server_update.dart';
 import 'package:erp_app/common/widget/company_logo.dart';
 import 'package:erp_app/CONSTANT/app_color.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
-import 'package:erp_app/approvals/model/approval_hub_model.dart';
 import 'package:erp_app/approvals/viewmodel/approvals_viewmodel.dart';
 import 'package:erp_app/common/model/doc_type_model.dart';
 import 'package:erp_app/common/model/module_type_model.dart';
 import 'package:erp_app/common/utils/amount_format.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
+import 'package:erp_app/common/widget/skeleton_widget.dart';
 import 'package:erp_app/dashboard/model/dashboard_model.dart';
 import 'package:erp_app/dashboard/view/widget/dashboard_header.dart';
 import 'package:erp_app/dashboard/view/widget/hero_card.dart';
@@ -121,16 +121,18 @@ class DashboardScreen extends StatelessWidget {
                     columns: 3,
                     children: [
                       for (final o in data.overview)
-                        _moduleTile(vm, o.key, AmountFormat.short(o.amount)),
+                        _moduleTile(vm, o.key, _tileAmount(o)),
                     ],
                   ),
 
                   // Approvals — live counts from the Approvals tab (they change after approve / reject).
                   Obx(() {
-                    final hub = Get.isRegistered<ApprovalsViewModel>()
-                        ? Get.find<ApprovalsViewModel>().hub.value
-                        : null;
-                    final types = hub?.types ?? const <ApprovalTypeModel>[];
+                    if (!Get.isRegistered<ApprovalsViewModel>()) {
+                      return const SizedBox.shrink();
+                    }
+                    final hub = Get.find<ApprovalsViewModel>().hub.value;
+                    if (hub == null) return _approvalsLoading(vm);
+                    final types = hub.types;
                     if (types.isEmpty) return const SizedBox.shrink();
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -198,10 +200,12 @@ class DashboardScreen extends StatelessWidget {
                                       icon: DocTypeModel.of(
                                         data.entries[i].code,
                                       ).icon,
-                                      bg: DocTypeModel.of(data.entries[i].code)
-                                          .bg,
-                                      fg: DocTypeModel.of(data.entries[i].code)
-                                          .fg,
+                                      bg: DocTypeModel.of(
+                                        data.entries[i].code,
+                                      ).bg,
+                                      fg: DocTypeModel.of(
+                                        data.entries[i].code,
+                                      ).fg,
                                       label: DocTypeModel.of(
                                         data.entries[i].code,
                                       ).short,
@@ -274,6 +278,42 @@ class DashboardScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// The approvals strip while its counts are on their way.
+  Widget _approvalsLoading(DashboardViewModel vm) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(
+          title: 'Approvals',
+          action: 'View all',
+          onAction: vm.goApprovals,
+        ),
+        const SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: NeverScrollableScrollPhysics(),
+          child: Row(
+            children: [
+              SkeletonBox(width: 148, height: 120),
+              SizedBox(width: 8),
+              SkeletonBox(width: 148, height: 120),
+              SizedBox(width: 8),
+              SkeletonBox(width: 148, height: 120),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Cash and bank credit balances read "Cr" as on the web, not a minus sign.
+  /// The brackets keep it apart from "Cr" for crore.
+  String _tileAmount(ModuleAmountModel o) {
+    final credit = (o.key == 'bank' || o.key == 'cash') && o.amount < 0;
+    return credit
+        ? '${AmountFormat.short(o.amount.abs())} (Cr)'
+        : AmountFormat.short(o.amount);
   }
 
   Widget _moduleTile(DashboardViewModel vm, String key, String amount) {

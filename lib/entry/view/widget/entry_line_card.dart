@@ -106,55 +106,61 @@ class EntryLineCard extends StatelessWidget {
           ),
           if (qtyField != null) ...[
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Text(
-                  qtyField.label,
-                  style: b.font(size: 12, color: b.textMuted),
-                ),
-                if (qtyField.required)
-                  Text(' *', style: b.font(size: 12, color: b.amountDr)),
-                const Spacer(),
-                QtyStepper(
-                  text:
-                      '${row.values[qtyField.key] ?? '1'}${primaryRec != null && primaryRec.unit.isNotEmpty ? ' ${primaryRec.unit}' : ''}',
-                  onDec: () => onStepQty(qtyField.key, -1),
-                  onInc: () => onStepQty(qtyField.key, 1),
-                ),
-              ],
+            _locked(
+              qtyField,
+              Row(
+                children: [
+                  Text(
+                    qtyField.label,
+                    style: b.font(size: 12, color: b.textMuted),
+                  ),
+                  if (qtyField.required)
+                    Text(' *', style: b.font(size: 12, color: b.amountDr)),
+                  const Spacer(),
+                  QtyStepper(
+                    text:
+                        '${row.values[qtyField.key] ?? '1'}${primaryRec != null && primaryRec.unit.isNotEmpty ? ' ${primaryRec.unit}' : ''}',
+                    onDec: () => onStepQty(qtyField.key, -1),
+                    onInc: () => onStepQty(qtyField.key, 1),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
-            SizedBox(
-              height: 40,
-              child: TextFormField(
-                key: ValueKey('qty-$index-${qtyField.key}'),
-                initialValue: row.values[qtyField.key]?.toString() ?? '1',
-                onChanged: (v) => onChanged(qtyField.key, v),
-                textAlign: TextAlign.right,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-                ],
-                style: b.font(size: 14),
-                decoration: InputDecoration(
-                  hintText: qtyField.label,
-                  suffixText: primaryRec?.unit.isNotEmpty == true
-                      ? primaryRec!.unit
-                      : (qtyField.suffix.isNotEmpty ? qtyField.suffix : null),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
+            _locked(
+              qtyField,
+              SizedBox(
+                height: 40,
+                child: TextFormField(
+                  key: ValueKey('qty-${row.revision}-${qtyField.key}'),
+                  initialValue: row.values[qtyField.key]?.toString() ?? '1',
+                  onChanged: (v) => onChanged(qtyField.key, v),
+                  textAlign: TextAlign.right,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
                   ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: b.inputBorder),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: b.brand, width: 2),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                  ],
+                  style: b.font(size: 14),
+                  decoration: InputDecoration(
+                    hintText: qtyField.label,
+                    suffixText: primaryRec?.unit.isNotEmpty == true
+                        ? primaryRec!.unit
+                        : (qtyField.suffix.isNotEmpty ? qtyField.suffix : null),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: b.inputBorder),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: b.brand, width: 2),
+                    ),
                   ),
                 ),
               ),
@@ -163,12 +169,23 @@ class EntryLineCard extends StatelessWidget {
           for (final f in extraFields) ...[
             const SizedBox(height: 10),
             FieldLabel(f.label, required: f.required),
-            _buildExtraField(context, b, f),
+            _locked(
+              f,
+              KeyedSubtree(
+                key: ValueKey('${row.revision}-${f.key}'),
+                child: _buildExtraField(context, b, f),
+              ),
+            ),
           ],
         ],
       ),
     );
   }
+
+  /// A read-only field is shown but takes no input.
+  Widget _locked(EntryFormFieldModel f, Widget child) => f.readOnly
+      ? IgnorePointer(child: Opacity(opacity: 0.6, child: child))
+      : child;
 
   Widget _buildExtraField(
     BuildContext context,
@@ -191,7 +208,10 @@ class EntryLineCard extends StatelessWidget {
           onTap: () => onPickField(f),
         );
       case EntryFieldType.record:
-        final recName = row.selectedRecords[f.key]?.name ?? val?.toString();
+        // A filled record comes as an id without a name: the id is not shown.
+        final recName =
+            row.selectedRecords[f.key]?.name ??
+            (val == null ? null : 'Set automatically');
         return PickerField(
           value: recName,
           placeholder: 'Select ${f.label.toLowerCase()}',

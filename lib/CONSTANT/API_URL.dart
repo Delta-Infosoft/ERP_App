@@ -44,6 +44,7 @@ class ApiUrl {
   // Documents
   static String get documentsList => '$baseUrl/api/mobile/v1/documents/list';
   static String get documentsGet => '$baseUrl/api/mobile/v1/documents/get';
+  static String get documentsPrint => '$baseUrl/api/mobile/v1/documents/print';
   static String get documentsAttachment => '$baseUrl/api/mobile/v1/documents/attachment';
 
   // Pickers & Entry

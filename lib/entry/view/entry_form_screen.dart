@@ -99,16 +99,21 @@ class EntryFormScreen extends StatelessWidget {
       int? lineIndex,
       bool addAsNewLine = false,
     }) async {
+      final narrowedBy = vm.dependsValues(f, lineIndex: lineIndex);
       if (f.many && lineIndex == null) {
         final picked = await _showMultiRecordPickerSheet(
           context,
           title: f.label,
           kind: f.recordKind.isEmpty ? 'party' : f.recordKind,
           initialSelected: vm.multiRecords[f.key] ?? const [],
-          allFn: vm.allRecords(f.recordKind.isEmpty ? 'party' : f.recordKind),
+          // The full list would ignore what this one depends on.
+          allFn: f.dependsOn.isEmpty
+              ? vm.allRecords(f.recordKind.isEmpty ? 'party' : f.recordKind)
+              : null,
           searchFn: (q) => vm.findRecords(
             kind: f.recordKind.isEmpty ? 'party' : f.recordKind,
             search: q,
+            values: narrowedBy,
           ),
         );
         if (picked != null) vm.setMultiRecords(f.key, picked);
@@ -119,10 +124,13 @@ class EntryFormScreen extends StatelessWidget {
         context,
         title: addAsNewLine ? 'Add ${f.label}' : f.label,
         kind: f.recordKind.isEmpty ? 'item' : f.recordKind,
-        allFn: vm.allRecords(f.recordKind.isEmpty ? 'item' : f.recordKind),
+        allFn: f.dependsOn.isEmpty
+            ? vm.allRecords(f.recordKind.isEmpty ? 'item' : f.recordKind)
+            : null,
         searchFn: (q) => vm.findRecords(
           kind: f.recordKind.isEmpty ? 'item' : f.recordKind,
           search: q,
+          values: narrowedBy,
         ),
       );
       if (picked == null) return;
@@ -166,7 +174,7 @@ class EntryFormScreen extends StatelessWidget {
       return AmountFormat.date('${m.group(3)}-${m.group(2)}-${m.group(1)}');
     }
 
-    Widget buildHeaderField(EntryFormFieldModel f) {
+    Widget headerInput(EntryFormFieldModel f) {
       switch (f.type) {
         case EntryFieldType.choice:
           final val = vm.values[f.key]?.toString() ?? '';
@@ -253,6 +261,11 @@ class EntryFormScreen extends StatelessWidget {
           );
       }
     }
+
+    // A read-only field is shown but takes no input.
+    Widget buildHeaderField(EntryFormFieldModel f) => f.readOnly
+        ? IgnorePointer(child: Opacity(opacity: 0.6, child: headerInput(f)))
+        : headerInput(f);
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
@@ -408,7 +421,7 @@ class EntryFormScreen extends StatelessWidget {
                         label: act.label,
                         kind: act.submit ? ActionKind.ok : ActionKind.soft,
                         large: true,
-                        onTap: vm.isSaving.value
+                        onTap: vm.isSaving.value || !act.allowed
                             ? null
                             : () => vm.submitAction(act),
                       ),
@@ -512,19 +525,34 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
   List<EntryRecordModel> _records = const [];
   final Map<String, EntryRecordModel> _picked = {};
 
+  /// Section titles, by the row each one stands above.
+  Map<int, String> _headers = const {};
+
+  /// The vendor box opens with recently used names and those with payment due.
+  bool get _sections => widget.kind == 'vendor';
+
+  /// A store list and a form's own list open with nothing typed; the large
+  /// master lists need 2 letters before they are searched.
+  bool get _opensEmpty => !const {
+    'customer',
+    'vendor',
+    'party',
+    'ledger',
+    'item',
+  }.contains(widget.kind);
+
   @override
   void initState() {
     super.initState();
     for (final r in widget.initialSelected) {
       _picked[r.id] = r;
     }
-    if (widget.kind == 'store') {
+    if (_opensEmpty) {
       _runSearch('');
-    } else if (widget.allFn != null) {
-      _showAll();
-    } else {
-      _message = 'Type at least 2 letters to search';
+      return;
     }
+    _narrow('');
+    if (widget.allFn != null) _showAll();
   }
 
   @override
@@ -550,11 +578,20 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
   /// Too short to search: narrows the full list instead.
   void _narrow(String typed) {
     final part = typed.toLowerCase();
+    bool matches(EntryRecordModel r) => r.name.toLowerCase().contains(part);
+    final recent = [
+      if (_sections)
+        for (final name in PrefConfig.recentVendors)
+          if (name.toLowerCase().contains(part))
+            EntryRecordModel(id: '', name: name),
+    ];
+    final due = (_all ?? const <EntryRecordModel>[]).where(matches).toList();
     setState(() {
-      _records = [
-        for (final r in _all ?? const <EntryRecordModel>[])
-          if (r.name.toLowerCase().contains(part)) r,
-      ];
+      _records = [...recent, ...due];
+      _headers = {
+        if (recent.isNotEmpty) 0: 'Recently used',
+        if (_sections && due.isNotEmpty) recent.length: 'With payment due',
+      };
       _message = _records.isEmpty ? 'Type at least 2 letters to search' : '';
       _loading = false;
     });
@@ -593,6 +630,7 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
         return;
       }
     }
+    if (_sections) PrefConfig.addRecentVendor(found.name);
     if (!widget.multi) {
       Navigator.of(context).pop(found);
       return;
@@ -613,6 +651,7 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
       if (!mounted || query != _ctrl.text.trim()) return;
       setState(() {
         _records = res.records;
+        _headers = const {};
         _message = res.message.isNotEmpty
             ? res.message
             : (res.records.isEmpty ? 'No matching records found' : '');
@@ -631,7 +670,7 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
   void _onChanged(String val) {
     _debounce?.cancel();
     final q = val.trim();
-    if (widget.kind != 'store' && q.length < 2) {
+    if (!_opensEmpty && q.length < 2) {
       _narrow(q);
       return;
     }
@@ -680,16 +719,16 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
                           ActionButton(
                             label: 'Done (${_picked.length})',
                             kind: ActionKind.ok,
-                            onTap: () =>
-                                Navigator.of(context)
-                                    .pop(_picked.values.toList()),
+                            onTap: () => Navigator.of(
+                              context,
+                            ).pop(_picked.values.toList()),
                           ),
                       ],
                     ),
                     const SizedBox(height: 12),
                     AppTextField(
                       controller: _ctrl,
-                      hint: widget.kind == 'store'
+                      hint: _opensEmpty
                           ? 'Filter ${widget.title.toLowerCase()}...'
                           : 'Search ${widget.title.toLowerCase()}...',
                       onChanged: _onChanged,
@@ -725,7 +764,7 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
                             if (r.unit.isNotEmpty) r.unit,
                             if (r.detail.isNotEmpty) r.detail,
                           ].join(' · ');
-                          return AppCard(
+                          final card = AppCard(
                             borderColor: isSelected ? b.brand : null,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
@@ -767,6 +806,25 @@ class _RecordPickerSheetState extends State<_RecordPickerSheet> {
                                   ),
                               ],
                             ),
+                          );
+                          final header = _headers[i];
+                          if (header == null) return card;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Text(
+                                  header,
+                                  style: b.font(
+                                    size: 12,
+                                    weight: FontWeight.w700,
+                                    color: b.textMuted,
+                                  ),
+                                ),
+                              ),
+                              card,
+                            ],
                           );
                         },
                       ),

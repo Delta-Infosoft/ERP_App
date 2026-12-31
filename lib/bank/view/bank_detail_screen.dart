@@ -441,7 +441,7 @@ class _BankDetailScreenState extends State<BankDetailScreen> {
                     final double totalVal =
                         double.tryParse(controller.totalAmount) ?? 0.0;
                     return Text(
-                      '₹ ${totalVal.abs().toCurrency()}',
+                      '₹ ${totalVal.abs().toCurrency()} ${totalVal < 0 ? 'Cr' : 'Dr'}',
                       style: appTextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.w900,

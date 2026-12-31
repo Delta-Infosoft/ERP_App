@@ -7,6 +7,7 @@ import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/receivables/model/customer_model.dart';
 import 'package:erp_app/receivables/model/receivables_model.dart';
 import 'package:erp_app/scope/repository/scope_repository.dart';
+import 'package:flutter/foundation.dart';
 
 class ReceivablesRepository {
   ReceivablesRepository({ApiClient? api}) : _api = api ?? ApiClient();
@@ -173,10 +174,25 @@ class ReceivablesRepository {
     final cols = _columns(outRes);
     final firstKey = cols.isNotEmpty ? cols.first['key']?.toString() ?? '' : '';
 
-    // One call for everybody: the report already splits each party into age bands.
-    // A party's bills are fetched only when the party is opened.
+    // The report's age bands leave some advances out ("Not due"), so they differ
+    // from the web. The bands are added up from each party's bills instead.
+    final rows = _rows(outRes);
+    final ids = [
+      for (final row in rows)
+        if (_partyIdFromRow(row).isNotEmpty) _partyIdFromRow(row),
+    ];
+    final aged = <String, Map<String, double>>{};
+    for (var i = 0; i < ids.length; i += _atOnce) {
+      await Future.wait([
+        for (final id in ids.skip(i).take(_atOnce))
+          _ageBills(id, side).then((bands) {
+            if (bands != null) aged[id] = bands;
+          }),
+      ]);
+    }
+
     final results = <ReceivableResult>[];
-    for (final row in _rows(outRes)) {
+    for (final row in rows) {
       final name = _pickStr(row, const [
         'party',
         'name',
@@ -210,18 +226,111 @@ class ReceivablesRepository {
 
       // Band column → a day count inside the screen's own age filters.
       var banded = 0.0;
-      for (final band in _bands.entries) {
-        final amount = double.tryParse(row[band.key]?.toString() ?? '') ?? 0;
-        if (amount == 0) continue;
-        banded += amount;
-        results.add(part(amount, band.value));
+      // The server's own bands stand in when the bills could not be read.
+      final bands =
+          aged[id] ??
+          {
+            for (final band in _bands.entries)
+              band.value: double.tryParse(row[band.key]?.toString() ?? '') ?? 0,
+          };
+      final dueToday = bands[_dueToday] ?? 0;
+      if (dueToday.abs() >= 0.005) {
+        // Counted in an age band already, so it adds nothing to the total.
+        results.add(part(0, '')..dueTodayAmt = dueToday);
       }
-      // Not yet due, on account and advances: in the total, in no age filter.
+      for (final band in bands.entries.where((b) => b.key != _dueToday)) {
+        if (band.value.abs() < 0.005) continue;
+        banded += band.value;
+        results.add(part(band.value, band.key));
+      }
+      // Anything the bands do not cover: in the total, in no age filter.
       final rest = outstanding - banded;
       if (rest.abs() > 0.00005) results.add(part(rest, ''));
     }
 
+    if (kDebugMode) {
+      final sums = <String, double>{};
+      for (final r in results) {
+        sums[r.dueDays ?? ''] = (sums[r.dueDays ?? ''] ?? 0) + r.pendingAmt!;
+      }
+      debugPrint(
+        '[Ageing $side] parties=${rows.length} fromBills=${aged.length} '
+        '${sums.map((k, v) => MapEntry(k.isEmpty ? 'other' : k, v.toStringAsFixed(2)))}',
+      );
+    }
+
     return ReceivablesModel(status: '200', message: 'OK', result: results);
+  }
+
+  static const int _atOnce = 4;
+  static const String _dueToday = 'due';
+
+  /// A party's open amounts by age from the bill date, as on the web: advances
+  /// count against the age they were made in. Null when they cannot be read.
+  Future<Map<String, double>?> _ageBills(String partyId, String side) async {
+    try {
+      final res = await _runReport('party_dues', {'partyId': partyId});
+      if (res['truncated'] == true) return null;
+      final bands = <String, double>{};
+      for (final row in withoutRepeat(res, side)) {
+        final age = ageOf(row);
+        if (age == null) continue;
+        final band = age <= 30
+            ? '15'
+            : age <= 60
+            ? '45'
+            : age <= 90
+            ? '75'
+            : age <= 120
+            ? '105'
+            : '150';
+        final amount = double.tryParse('${row['remaining']}') ?? 0;
+        bands[band] = (bands[band] ?? 0) + amount * _sign(row, side);
+        if (isDueToday(row)) {
+          bands[_dueToday] =
+              (bands[_dueToday] ?? 0) + amount * _sign(row, side);
+        }
+      }
+      return bands;
+    } on ApiException {
+      return null;
+    }
+  }
+
+  /// Days since the bill's date; a later-dated bill counts as today's.
+  static int? ageOf(Map<String, dynamic> row) {
+    final text = _pickStr(row, const [
+      'docDate',
+      'date',
+      'invoiceDate',
+      'billDate',
+      'postingDate',
+    ]);
+    final date = DateTime.tryParse(text);
+    if (date == null) return null;
+    final now = DateTime.now();
+    final days = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime.utc(date.year, date.month, date.day)).inDays;
+    return days < 0 ? 0 : days;
+  }
+
+  static bool isDueToday(Map<String, dynamic> row) {
+    final due = DateTime.tryParse(_pickStr(row, const ['dueDate', 'dueOn']));
+    final now = DateTime.now();
+    return due != null &&
+        due.year == now.year &&
+        due.month == now.month &&
+        due.day == now.day;
+  }
+
+  /// A bill running the other way (an advance, a return) counts against the list.
+  static int _sign(Map<String, dynamic> row, String side) {
+    final direction = row['direction']?.toString() ?? '';
+    final ours = side == 'payable' ? 'We owe them' : 'They owe us';
+    return direction.isNotEmpty && direction != ours ? -1 : 1;
   }
 
   /// The bills can end with an "Advance / on account" line that repeats amounts
@@ -330,11 +439,7 @@ class ReceivablesRepository {
           dueDays = today.difference(dueDay).inDays.toString();
         }
       }
-      // A bill running the other way (an advance, a return) counts against
-      // this list, so it carries a minus.
-      final direction = row['direction']?.toString() ?? '';
-      final ours = side == 'payable' ? 'We owe them' : 'They owe us';
-      final sign = direction.isNotEmpty && direction != ours ? -1 : 1;
+      final sign = _sign(row, side);
       final billAmt = _pickDouble(row, const [
         'original',
         'billAmount',
@@ -377,8 +482,9 @@ class ReceivablesRepository {
           documentId: document?['documentId']?.toString() ?? '',
           dueOn: dueDate,
           dueDays: dueDays,
+          ageDays: ageOf(row)?.toString(),
           unAppliedAmt: unapplied,
-        ),
+        )..dueTodayAmt = isDueToday(row) ? pending * sign : 0,
       );
     }
     return bills;

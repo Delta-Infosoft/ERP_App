@@ -138,6 +138,21 @@ class PrefConfig {
     return id;
   }
 
+  // ── Recently used vendors (names only, per user and company) ──
+  static String get _recentVendorsKey => 'recentVendors_${userId}_$companyId';
+
+  static List<String> get recentVendors =>
+      prefs.getStringList(_recentVendorsKey) ?? const [];
+
+  /// Newest first; five are kept.
+  static Future<void> addRecentVendor(String name) => prefs.setStringList(
+    _recentVendorsKey,
+    [
+      name,
+      ...recentVendors.where((n) => n.toLowerCase() != name.toLowerCase()),
+    ].take(5).toList(),
+  );
+
   // ── Client's server ──
   static String get baseUrl => _s(PrefConstant.baseUrl);
 

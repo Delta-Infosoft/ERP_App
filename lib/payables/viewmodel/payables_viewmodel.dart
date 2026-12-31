@@ -32,6 +32,7 @@ class PayablesViewModel extends GetxController {
   var searchQuery = "".obs;
 
   var vendorList = <CustomerResult>[].obs;
+  var isVendorListLoading = true.obs;
   var selectedVendorName = "All".obs;
   var selectedVendorId = "All".obs;
 
@@ -43,10 +44,11 @@ class PayablesViewModel extends GetxController {
 
   // Dynamic totals for aging buckets
   var dueTodayTotal = 0.0.obs;
-  var over120Total = 0.0.obs;
-  var range61to120Total = 0.0.obs;
+  var range0to30Total = 0.0.obs;
   var range31to60Total = 0.0.obs;
-  var range1to30Total = 0.0.obs;
+  var range61to90Total = 0.0.obs;
+  var range91to120Total = 0.0.obs;
+  var over120Total = 0.0.obs;
 
   var isPreSeeded = false;
 
@@ -139,6 +141,8 @@ class PayablesViewModel extends GetxController {
       if (e is! ApiException) {
         AppErrorReporter.report(e, s, reason: "Error fetching vendors: $e");
       }
+    } finally {
+      isVendorListLoading.value = false;
     }
   }
 
@@ -157,33 +161,44 @@ class PayablesViewModel extends GetxController {
   void calculateTotals() {
     if (payablesList.isEmpty) {
       dueTodayTotal.value = 0;
-      over120Total.value = 0;
-      range61to120Total.value = 0;
+      range0to30Total.value = 0;
       range31to60Total.value = 0;
-      range1to30Total.value = 0;
+      range61to90Total.value = 0;
+      range91to120Total.value = 0;
+      over120Total.value = 0;
       return;
     }
 
     // Always calculate all bucket totals locally from the full list!
     dueTodayTotal.value = _calculateBucketTotalLocal("Due Today");
-    range1to30Total.value = _calculateBucketTotalLocal("1-30");
+    range0to30Total.value = _calculateBucketTotalLocal("0-30");
     range31to60Total.value = _calculateBucketTotalLocal("31-60");
-    range61to120Total.value = _calculateBucketTotalLocal("61-120");
+    range61to90Total.value = _calculateBucketTotalLocal("61-90");
+    range91to120Total.value = _calculateBucketTotalLocal("91-120");
     over120Total.value = _calculateBucketTotalLocal(">120");
   }
 
+  /// "Due Today" counts only what falls due today.
+  Iterable<ReceivableResult> _itemsFor(String filter) => filter == "Due Today"
+      ? [
+          for (final item in payablesList)
+            if (item.dueTodayAmt != 0) item.asDueToday(),
+        ]
+      : payablesList;
+
   double _calculateBucketTotalLocal(String filter) {
-    final List<ReceivableResult> bucketItems = payablesList.where((item) {
-      final d = int.tryParse(item.dueDays ?? '');
+    final List<ReceivableResult> bucketItems = _itemsFor(filter).where((item) {
+      if (filter == "Due Today") return true;
+      final d = int.tryParse(item.ageDays ?? item.dueDays ?? '');
       if (d == null) return false;
-      if (filter == "Due Today") {
-        return d == 0;
-      } else if (filter == "1-30") {
-        return d >= 1 && d <= 30;
+      if (filter == "0-30") {
+        return d <= 30;
       } else if (filter == "31-60") {
         return d >= 31 && d <= 60;
-      } else if (filter == "61-120") {
-        return d >= 61 && d <= 120;
+      } else if (filter == "61-90") {
+        return d >= 61 && d <= 90;
+      } else if (filter == "91-120") {
+        return d >= 91 && d <= 120;
       } else if (filter == ">120") {
         return d > 120;
       }
@@ -246,7 +261,7 @@ class PayablesViewModel extends GetxController {
   }
 
   void applyFilters() {
-    var list = payablesList.where((item) {
+    var list = _itemsFor(selectedAgingFilter.value).where((item) {
       final name = item.partyName ?? "";
       bool matchesSearch = name.toLowerCase().contains(
         searchQuery.value.toLowerCase(),
@@ -255,19 +270,19 @@ class PayablesViewModel extends GetxController {
 
       // Filter locally by aging bucket!
       final filter = selectedAgingFilter.value;
-      if (filter == "All") return true;
+      if (filter == "All" || filter == "Due Today") return true;
 
-      final d = int.tryParse(item.dueDays ?? '');
+      final d = int.tryParse(item.ageDays ?? item.dueDays ?? '');
       if (d == null) return false;
 
-      if (filter == "Due Today") {
-        return d == 0;
-      } else if (filter == "1-30") {
-        return d >= 1 && d <= 30;
+      if (filter == "0-30") {
+        return d <= 30;
       } else if (filter == "31-60") {
         return d >= 31 && d <= 60;
-      } else if (filter == "61-120") {
-        return d >= 61 && d <= 120;
+      } else if (filter == "61-90") {
+        return d >= 61 && d <= 90;
+      } else if (filter == "91-120") {
+        return d >= 91 && d <= 120;
       } else if (filter == ">120") {
         return d > 120;
       }

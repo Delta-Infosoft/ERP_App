@@ -17,7 +17,8 @@ class ApprovalsViewModel extends GetxController {
   final ApprovalsRepository _repository;
 
   final Rxn<ApprovalHubModel> hub = Rxn<ApprovalHubModel>();
-  final String companyName = PrefConfig.companyName;
+  // Read when shown: right after sign-in the company is not saved yet.
+  String get companyName => PrefConfig.companyName;
   final String role = PrefConfig.userRole;
 
   @override

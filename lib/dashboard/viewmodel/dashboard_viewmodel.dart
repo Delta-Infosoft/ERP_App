@@ -17,6 +17,7 @@ import 'package:erp_app/sales/viewmodel/sales_register_viewmodel.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/common/model/module_type_model.dart';
 import 'package:erp_app/common/utils/amount_format.dart';
+import 'package:erp_app/common/widget/app_loader.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/dashboard/model/dashboard_model.dart';
 import 'package:erp_app/dashboard/repository/dashboard_repository.dart';
@@ -512,10 +513,13 @@ class DashboardViewModel extends GetxController {
 
   /// Opens a report from a shortcut, when this person has the right to it.
   Future<void> _openReport(String id, String name) async {
-    final groups = await AppErrorReporter.guard(
-      ReportsRepository().getReportGroups,
-      reason: '$name rights',
-      toast: 'Could not open $name',
+    final groups = await withLoader(
+      () => AppErrorReporter.guard(
+        ReportsRepository().getReportGroups,
+        reason: '$name rights',
+        toast: 'Could not open $name',
+      ),
+      text: 'Opening $name…',
     );
     if (groups == null) return;
     final allowed = groups.any(

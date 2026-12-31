@@ -38,9 +38,9 @@ class PurchaseRegisterViewModel extends GetxController {
   var isLoading = true.obs;
   var hasFetched = false.obs;
   var isBillLoading = true.obs;
-  var isLgrLoading = false.obs;
-  var isLgrGrpLoading = false.obs;
-  var isVTLoading = false.obs;
+  var isLgrLoading = true.obs;
+  var isLgrGrpLoading = true.obs;
+  var isVTLoading = true.obs;
   var isStockItemLoading = true.obs;
   var isStockCategoryLoading = true.obs;
   var isStockGroupLoading = true.obs;

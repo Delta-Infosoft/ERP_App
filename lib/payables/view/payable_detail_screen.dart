@@ -9,6 +9,7 @@ import 'package:text_scroll/text_scroll.dart';
 import 'package:flutter/material.dart';
 import 'package:erp_app/receivables/model/receivables_model.dart';
 import 'package:erp_app/receivables/view/widget/open_bill.dart';
+import 'package:erp_app/receivables/view/widget/party_tabs.dart';
 import 'package:erp_app/common/utils/number_extension.dart';
 import 'package:get/get.dart';
 
@@ -47,17 +48,20 @@ class PayableDetailScreen extends StatelessWidget {
             _buildHeader(context),
             _buildTotalCard(),
             Expanded(
-              child: invoices.isEmpty
-                  ? _buildEmptyState()
-                  : ListView.builder(
-                      padding: EdgeInsets.fromLTRB(16, 12, 16, 100),
-                      itemCount: invoices.length,
-                      itemBuilder: (context, index) => GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => openBill(invoices[index]),
-                        child: _buildInvoiceCard(invoices[index], index),
+              child: PartyTabs(
+                partyId: invoices.isEmpty ? '' : invoices.first.partyId ?? '',
+                bills: invoices.isEmpty
+                    ? _buildEmptyState()
+                    : ListView.builder(
+                        padding: EdgeInsets.fromLTRB(16, 12, 16, 100),
+                        itemCount: invoices.length,
+                        itemBuilder: (context, index) => GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => openBill(invoices[index]),
+                          child: _buildInvoiceCard(invoices[index], index),
+                        ),
                       ),
-                    ),
+              ),
             ),
           ],
         ),

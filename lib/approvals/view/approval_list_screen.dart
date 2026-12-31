@@ -10,6 +10,7 @@ import 'package:erp_app/approvals/view/widget/reject_reason_sheet.dart';
 import 'package:erp_app/approvals/viewmodel/approval_list_viewmodel.dart';
 import 'package:erp_app/common/model/doc_type_model.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
+import 'package:erp_app/common/widget/app_loader.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -61,6 +62,7 @@ class ApprovalListScreen extends StatelessWidget {
                 : null,
             bottom: Obx(
               () => SegmentedTabs(
+                sizeByText: true,
                 labels: [
                   for (final f in ApprovalListViewModel.filters)
                     '${ApprovalListViewModel.filterLabel(f)} (${vm.countOf(f)})',
@@ -104,7 +106,9 @@ class ApprovalListScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  if (rows.isEmpty)
+                  if (rows.isEmpty && vm.isTabLoading)
+                    const AppLoader(padding: EdgeInsets.symmetric(vertical: 40))
+                  else if (rows.isEmpty)
                     AppCard(
                       padding: const EdgeInsets.all(28),
                       child: Column(

@@ -9,6 +9,7 @@ import 'package:text_scroll/text_scroll.dart';
 import 'package:flutter/material.dart';
 import 'package:erp_app/receivables/model/receivables_model.dart';
 import 'package:erp_app/receivables/view/widget/open_bill.dart';
+import 'package:erp_app/receivables/view/widget/party_tabs.dart';
 import 'package:erp_app/common/utils/number_extension.dart';
 import 'package:get/get.dart';
 
@@ -64,29 +65,32 @@ class ReceivableDetailScreen extends StatelessWidget {
             _buildHeader(context),
             _buildTotalCard(),
             Expanded(
-              child: !hasSummary
-                  ? _buildEmptyState()
-                  : ListView.builder(
-                      padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      itemCount: visibleInvoices.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index == visibleInvoices.length) {
-                          return _buildSummaryFooter(
-                            totalPending: totalPending,
-                            unAppliedAmt: unAppliedAmt,
-                            netAmount: netAmount,
+              child: PartyTabs(
+                partyId: invoices.isEmpty ? '' : invoices.first.partyId ?? '',
+                bills: !hasSummary
+                    ? _buildEmptyState()
+                    : ListView.builder(
+                        padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        itemCount: visibleInvoices.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == visibleInvoices.length) {
+                            return _buildSummaryFooter(
+                              totalPending: totalPending,
+                              unAppliedAmt: unAppliedAmt,
+                              netAmount: netAmount,
+                            );
+                          }
+                          return GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => openBill(visibleInvoices[index]),
+                            child: _buildInvoiceCard(
+                              visibleInvoices[index],
+                              index,
+                            ),
                           );
-                        }
-                        return GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => openBill(visibleInvoices[index]),
-                          child: _buildInvoiceCard(
-                            visibleInvoices[index],
-                            index,
-                          ),
-                        );
-                      },
-                    ),
+                        },
+                      ),
+              ),
             ),
           ],
         ),

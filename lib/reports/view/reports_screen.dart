@@ -2,6 +2,7 @@
 // Reports tab: "Analytics & reports" with Analytics / Reports segments.
 
 import 'package:erp_app/CONSTANT/app_theme.dart';
+import 'package:erp_app/common/widget/app_loader.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
 import 'package:erp_app/reports/view/widget/analytics_view.dart';
 import 'package:erp_app/reports/view/widget/report_list_view.dart';
@@ -34,12 +35,12 @@ class ReportsScreen extends StatelessWidget {
         Expanded(
           child: Obx(() {
             final a = vm.analytics.value;
-            if (vm.isLoading.value && a == null && vm.groups.isEmpty) {
-              return Center(child: CircularProgressIndicator(color: b.brand));
-            }
-            if (vm.errorMessage.value.isNotEmpty &&
-                a == null &&
-                vm.groups.isEmpty) {
+            // The report list arrives before the figures, so each tab waits for its own.
+            final nothingYet = vm.tab.value == 0
+                ? a == null
+                : vm.groups.isEmpty;
+            if (nothingYet && vm.isLoading.value) return const AppLoader();
+            if (nothingYet && vm.errorMessage.value.isNotEmpty) {
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),

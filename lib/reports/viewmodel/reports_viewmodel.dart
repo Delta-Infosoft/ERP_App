@@ -90,6 +90,8 @@ class ReportsViewModel extends GetxController {
     if (picked == null) return;
     periodStart.value = picked.start;
     periodEnd.value = picked.end;
+    // The old figures are not this period's: show the loader until the new ones come.
+    analytics.value = null;
     await load();
   }
 

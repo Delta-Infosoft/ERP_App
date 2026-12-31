@@ -6,6 +6,7 @@ import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/approvals/viewmodel/approvals_viewmodel.dart';
 import 'package:erp_app/common/model/doc_type_model.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/common/widget/app_loader.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/entry/model/entry_form_field_model.dart';
 import 'package:erp_app/entry/repository/entry_repository.dart';
@@ -84,10 +85,11 @@ class EntryFormViewModel extends GetxController {
   EntryLinesSpecModel? get linesSpec => spec.value?.lines;
   List<String> get notes => spec.value?.notes ?? const [];
 
+  /// The form's buttons. One the server does not allow stays on screen,
+  /// greyed out; `notes` says why.
   List<EntryActionModel> get actions {
     final raw = spec.value?.actions ?? const [];
-    final allowed = raw.where((a) => a.allowed).toList();
-    if (allowed.isNotEmpty) return allowed;
+    if (raw.isNotEmpty) return raw;
     return const [
       EntryActionModel(
         key: 'submit',
@@ -98,13 +100,15 @@ class EntryFormViewModel extends GetxController {
     ];
   }
 
-  /// Primary record field in `lines.fields` (usually ProductId / ItemId), if any.
+  /// The record a line is added for: the form's `idKey` field, or else its
+  /// first record field.
   EntryFormFieldModel? get primaryLineRecordField {
-    final flds = linesSpec?.fields ?? const [];
-    for (final f in flds) {
-      if (f.type == EntryFieldType.record) return f;
-    }
-    return null;
+    final records = [
+      for (final f in linesSpec?.fields ?? const <EntryFormFieldModel>[])
+        if (f.type == EntryFieldType.record) f,
+    ];
+    return records.firstWhereOrNull((f) => f.key == linesSpec?.idKey) ??
+        records.firstOrNull;
   }
 
   @override
@@ -133,6 +137,7 @@ class EntryFormViewModel extends GetxController {
       }
       textControllers.clear();
       values.clear();
+      _headerPicks.clear();
       recordLabels.clear();
       multiRecords.clear();
       lines.clear();
@@ -180,23 +185,163 @@ class EntryFormViewModel extends GetxController {
   static String _ymd(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  void setValue(String key, dynamic value) => values[key] = value;
+  void setValue(String key, dynamic value) {
+    final changed = '${values[key]}' != '$value';
+    values[key] = value;
+    if (changed) _clearDependents(key);
+  }
 
   void setRecord(String key, EntryRecordModel record) {
+    final changed = values[key] != record.id;
     values[key] = record.id;
     recordLabels[key] = record.name;
+    if (changed) _clearDependents(key);
+    final before = _headerPicks[key];
+    _headerPicks[key] = record;
+    for (final k in before?.fill.keys ?? const <String>[]) {
+      if (!record.fill.containsKey(k)) _setHeaderFill(k, null);
+    }
+    record.fill.forEach(_setHeaderFill);
   }
 
   void setMultiRecords(String key, List<EntryRecordModel> records) {
+    final ids = [for (final r in records) r.id];
+    final changed = '${values[key]}' != '$ids';
     multiRecords[key] = records;
-    values[key] = [for (final r in records) r.id];
+    values[key] = ids;
     recordLabels[key] = records.map((r) => r.name).join(', ');
+    if (changed) _clearDependents(key);
+  }
+
+  /// An answer changed: empty what was picked from it, in the header and lines.
+  void _clearDependents(String key) {
+    for (final f in fields) {
+      if (!f.dependsOn.contains(key) || !values.containsKey(f.key)) continue;
+      values.remove(f.key);
+      recordLabels.remove(f.key);
+      multiRecords.remove(f.key);
+      textControllers[f.key]?.clear();
+      for (final k
+          in _headerPicks.remove(f.key)?.fill.keys ?? const <String>[]) {
+        _setHeaderFill(k, null);
+      }
+      _clearDependents(f.key);
+    }
+
+    final lineFields = linesSpec?.fields ?? const <EntryFormFieldModel>[];
+    // A line field of the same name is answered on the line, not in the header.
+    if (lineFields.any((f) => f.key == key)) return;
+    final primary = primaryLineRecordField;
+    var removed = 0;
+    for (var i = lines.length - 1; i >= 0; i--) {
+      for (final f in lineFields) {
+        if (!f.dependsOn.contains(key) || !lines[i].values.containsKey(f.key)) {
+          continue;
+        }
+        // A line without the record it was added for is of no use.
+        if (f.key == primary?.key) {
+          lines.removeAt(i);
+          removed++;
+          break;
+        }
+        _clearLineValue(i, f.key);
+      }
+    }
+    if (removed > 0) {
+      AppToast.show('Lines that no longer match were removed');
+    }
+  }
+
+  void _clearLineValue(int index, String key) {
+    final row = lines[index];
+    final next = Map<String, dynamic>.from(row.values)..remove(key);
+    _applyLineFill(next, const {}, before: row.selectedRecords[key]);
+    lines[index] = row.copyWith(
+      values: next,
+      selectedRecords: Map<String, EntryRecordModel>.from(row.selectedRecords)
+        ..remove(key),
+      redraw: true,
+    );
+    _clearLineDependents(index, key);
+  }
+
+  void _clearLineDependents(int index, String key) {
+    for (final f in linesSpec?.fields ?? const <EntryFormFieldModel>[]) {
+      if (f.dependsOn.contains(key) && lines[index].values.containsKey(f.key)) {
+        _clearLineValue(index, f.key);
+      }
+    }
   }
 
   Future<({List<EntryRecordModel> records, String message})> findRecords({
     required String kind,
     String search = '',
-  }) => _repository.findRecords(kind: kind, search: search);
+    Map<String, dynamic> values = const {},
+  }) => _repository.findRecords(kind: kind, search: search, values: values);
+
+  /// The answers a picker's list depends on: from its own line first, then from
+  /// the header.
+  Map<String, dynamic> dependsValues(EntryFormFieldModel f, {int? lineIndex}) {
+    final row = lineIndex == null ? null : lines[lineIndex].values;
+    return {
+      for (final key in f.dependsOn)
+        if (_hasAnswer(row?[key] ?? values[key])) key: row?[key] ?? values[key],
+    };
+  }
+
+  /// Header picks that set other fields, by the picking field's key.
+  final Map<String, EntryRecordModel> _headerPicks = {};
+
+  List<EntryFormFieldModel> get _lineFields =>
+      linesSpec?.fields ?? const <EntryFormFieldModel>[];
+
+  /// A filled value in the form the field holds it.
+  static dynamic _asValue(EntryFormFieldModel? f, dynamic v) {
+    if (v == null || f?.type == EntryFieldType.yesno) return v;
+    if (v is num && v == v.truncate()) return v.truncate().toString();
+    return '$v';
+  }
+
+  void _setHeaderFill(String key, dynamic value) {
+    final f = fields.firstWhereOrNull((f) => f.key == key);
+    final next = _asValue(f, value);
+    textControllers[key]?.text = next?.toString() ?? '';
+    recordLabels.remove(key);
+    if (next == null) {
+      final had = values.containsKey(key);
+      values.remove(key);
+      if (had) _clearDependents(key);
+    } else {
+      setValue(key, next);
+    }
+  }
+
+  /// A pick on a line: empties what the record before it had set, then sets the
+  /// new record's fields on the line, or in the header for a header field.
+  void _applyLineFill(
+    Map<String, dynamic> row,
+    Map<String, dynamic> fill, {
+    EntryRecordModel? before,
+  }) {
+    final lineKeys = {for (final f in _lineFields) f.key};
+    final headerKeys = {for (final f in fields) f.key};
+    for (final key in before?.fill.keys ?? const <String>[]) {
+      if (!fill.containsKey(key)) row.remove(key);
+    }
+    for (final e in fill.entries) {
+      if (!lineKeys.contains(e.key) && headerKeys.contains(e.key)) {
+        _setHeaderFill(e.key, e.value);
+      } else {
+        row[e.key] = _asValue(
+          _lineFields.firstWhereOrNull((f) => f.key == e.key),
+          e.value,
+        );
+      }
+    }
+  }
+
+  static bool _hasAnswer(Object? v) =>
+      v != null && '$v'.trim().isNotEmpty && !(v is List && v.isEmpty);
 
   Future<List<EntryRecordModel>> Function()? allRecords(String kind) =>
       _repository.allRecords(kind);
@@ -233,6 +378,7 @@ class EntryFormViewModel extends GetxController {
         map[f.key] = false;
       }
     }
+    _applyLineFill(map, record.fill);
     lines.add(EntryLineRowModel(values: map, selectedRecords: recMap));
   }
 
@@ -255,8 +401,10 @@ class EntryFormViewModel extends GetxController {
 
   void setLineValue(int index, String key, dynamic value) {
     final row = lines[index];
+    final changed = '${row.values[key]}' != '$value';
     final next = Map<String, dynamic>.from(row.values)..[key] = value;
     lines[index] = row.copyWith(values: next);
+    if (changed) _clearLineDependents(index, key);
   }
 
   void setLineRecord(int index, String key, EntryRecordModel record) {
@@ -277,7 +425,13 @@ class EntryFormViewModel extends GetxController {
     final nextVals = Map<String, dynamic>.from(row.values)..[key] = record.id;
     final nextRecs = Map<String, EntryRecordModel>.from(row.selectedRecords)
       ..[key] = record;
-    lines[index] = row.copyWith(values: nextVals, selectedRecords: nextRecs);
+    _applyLineFill(nextVals, record.fill, before: row.selectedRecords[key]);
+    lines[index] = row.copyWith(
+      values: nextVals,
+      selectedRecords: nextRecs,
+      redraw: true,
+    );
+    if (row.values[key] != record.id) _clearLineDependents(index, key);
   }
 
   void changeLineQty(int index, String key, int delta) {
@@ -360,7 +514,7 @@ class EntryFormViewModel extends GetxController {
   bool _maybeSaved = false;
 
   Future<void> submitAction(EntryActionModel action) async {
-    if (isSaving.value) return;
+    if (isSaving.value || !action.allowed) return;
     if (_maybeSaved) {
       AppToast.show(
         'The last save may have gone through. Check your entries, then open a new form.',
@@ -391,6 +545,14 @@ class EntryFormViewModel extends GetxController {
       final seenUnique = <String>{};
       for (var i = 0; i < lines.length; i++) {
         final row = lines[i].values;
+        final idKey = specLines.idKey;
+        if (idKey != null && idKey.isNotEmpty && !_hasAnswer(row[idKey])) {
+          final name =
+              specLines.fields.firstWhereOrNull((f) => f.key == idKey)?.label ??
+              'An item';
+          AppToast.show('Row ${i + 1}: $name is required', kind: ToastKind.bad);
+          return;
+        }
         for (final lf in specLines.fields) {
           final err = _validateField(lf, row[lf.key], row);
           if (err != null) {
@@ -422,6 +584,12 @@ class EntryFormViewModel extends GetxController {
         if (v is List && v.isEmpty) continue;
         cleanValues[f.key] = v is String ? v.trim() : v;
       }
+      // A pick may set a header value the form does not show.
+      for (final pick in _headerPicks.values) {
+        for (final key in pick.fill.keys) {
+          if (values[key] != null) cleanValues[key] = values[key];
+        }
+      }
 
       final cleanLines = <Map<String, dynamic>>[
         for (final row in lines)
@@ -432,22 +600,25 @@ class EntryFormViewModel extends GetxController {
           },
       ];
 
-      final res = await _repository.saveEntry(
-        documentType: spec.value?.documentType.isNotEmpty == true
-            ? spec.value!.documentType
-            : documentType,
-        submit: action.submit,
-        values: cleanValues,
-        lines: cleanLines,
-      );
+      final (res, sentForApproval) = await withLoader(() async {
+        final res = await _repository.saveEntry(
+          documentType: spec.value?.documentType.isNotEmpty == true
+              ? spec.value!.documentType
+              : documentType,
+          submit: action.submit,
+          values: cleanValues,
+          lines: cleanLines,
+        );
 
-      final sentForApproval =
-          res.approvalStatus.toLowerCase() == 'pending' ||
-          res.waitingOn.isNotEmpty;
+        final sentForApproval =
+            res.approvalStatus.toLowerCase() == 'pending' ||
+            res.waitingOn.isNotEmpty;
 
-      if (sentForApproval && Get.isRegistered<ApprovalsViewModel>()) {
-        await Get.find<ApprovalsViewModel>().load();
-      }
+        if (sentForApproval && Get.isRegistered<ApprovalsViewModel>()) {
+          await Get.find<ApprovalsViewModel>().load();
+        }
+        return (res, sentForApproval);
+      }, text: 'Saving…');
 
       Get.offNamed(
         AppRoutes.entryDone,

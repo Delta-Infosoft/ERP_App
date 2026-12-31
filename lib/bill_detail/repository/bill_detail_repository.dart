@@ -4,6 +4,7 @@
 // only for legacy numeric IDs of modules not yet converted to live APIs.
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:erp_app/CONSTANT/API_URL.dart';
 import 'package:erp_app/CONSTANT/api_client.dart';
@@ -24,6 +25,35 @@ class BillDetailRepository {
     'Purchase' => 'PurchaseBill',
     _ => regType,
   };
+
+  /// Any document as a PDF, with or without an approval (`documents/print`). A
+  /// server that cannot make one gives [html] instead.
+  Future<({Uint8List? pdf, String html})> printDocument({
+    required String regType,
+    required String documentId,
+  }) async {
+    final scope = await ScopeRepository.ids(_api);
+    Map<String, String> body(String format) => {
+      'companyId': scope.companyId,
+      'fiscalYearId': scope.fiscalYearId,
+      'documentType': _docTypeFor(regType),
+      'documentId': documentId,
+      'format': format,
+    };
+    try {
+      final pdf = await _api.postFile(ApiUrl.documentsPrint, body('pdf'));
+      return (pdf: pdf, html: '');
+    } on ApiException catch (e) {
+      if (e.status != 503) rethrow;
+      final answer = await _api.post(
+        ApiUrl.documentsPrint,
+        body('html'),
+        auth: true,
+        timeout: const Duration(seconds: 60),
+      );
+      return (pdf: null, html: '${answer['html'] ?? ''}');
+    }
+  }
 
   static String _str(
     Map<String, dynamic> m,

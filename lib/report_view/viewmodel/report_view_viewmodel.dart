@@ -52,6 +52,10 @@ class ReportViewViewModel extends GetxController {
   final RxString title;
   final Rxn<ReportItemModel> reportMeta;
   final RxBool isLoading = true.obs;
+
+  /// Another period, tab or filter was chosen: the figures on screen are not
+  /// its figures, so a loader stands in for them until the new ones come.
+  final RxBool isChanging = false.obs;
   final RxString errorMessage = ''.obs;
 
   /// The report needs a filter (such as a ledger) that is not chosen yet.
@@ -335,6 +339,7 @@ class ReportViewViewModel extends GetxController {
           'Choose ${missing.map((m) => m.toLowerCase()).join(' and ')} '
           'to run this report.';
       isLoading.value = false;
+      isChanging.value = false;
       return;
     }
     needsFilters.value = false;
@@ -378,8 +383,16 @@ class ReportViewViewModel extends GetxController {
         AppToast.show(errorMessage.value, kind: ToastKind.bad);
       }
     } finally {
-      if (run == _loads && !isClosed) isLoading.value = false;
+      if (run == _loads && !isClosed) {
+        isLoading.value = false;
+        isChanging.value = false;
+      }
     }
+  }
+
+  Future<void> _loadChanged() {
+    isChanging.value = true;
+    return load();
   }
 
   void applyPreset(ReportPresetModel preset) {
@@ -392,7 +405,7 @@ class ReportViewViewModel extends GetxController {
     });
     filterLabels.clear();
     _syncPeriodFromFilters();
-    load();
+    _loadChanged();
   }
 
   void applyFilters(
@@ -411,7 +424,7 @@ class ReportViewViewModel extends GetxController {
         ? current.key
         : _matchingPreset?.key ?? '';
     _syncPeriodFromFilters();
-    load();
+    _loadChanged();
   }
 
   /// A typed box gives text, and the server refuses text where it wants a
@@ -442,7 +455,7 @@ class ReportViewViewModel extends GetxController {
     periodStart.value = nextStart;
     periodEnd.value = nextEnd;
     _applyPeriodToFilters();
-    load();
+    _loadChanged();
   }
 
   void _applyPeriodToFilters() {
@@ -477,7 +490,7 @@ class ReportViewViewModel extends GetxController {
     periodStart.value = picked.start;
     periodEnd.value = picked.end;
     _applyPeriodToFilters();
-    load();
+    _loadChanged();
   }
 
   Future<({List<EntryRecordModel> records, String message})> findRecords({

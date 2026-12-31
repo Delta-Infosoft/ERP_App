@@ -21,9 +21,9 @@ class CreditNoteRegisterViewModel extends GetxController {
   var hasFetched = false.obs;
   var isBillLoading = true.obs;
   var isMonthLoading = true.obs;
-  var isLgrLoading = false.obs;
-  var isLgrGrpLoading = false.obs;
-  var isVTLoading = false.obs;
+  var isLgrLoading = true.obs;
+  var isLgrGrpLoading = true.obs;
+  var isVTLoading = true.obs;
 
   var monthData = <CreditNoteRegisterModel>[].obs;
   var billData = <CreditNoteBillModel>[].obs;

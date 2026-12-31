@@ -15,7 +15,7 @@ class CashViewModel extends GetxController {
   final BankCashRepository repository = BankCashRepository();
   var vtData = <BankCashModel>[].obs;
   var searchText = ''.obs;
-  var isVTLoading = false.obs;
+  var isVTLoading = true.obs;
   var hasFetched = false.obs;
 
   late Rx<DateTimeRange> selectedDateRange;

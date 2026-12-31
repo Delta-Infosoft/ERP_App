@@ -64,6 +64,25 @@ class ReceivableResult {
   double? pendingAmt;
   String? dueOn;
   String? dueDays;
+
+  /// Days since the bill date, which the age tabs go by (as on the web).
+  String? ageDays;
+
+  /// The part of the amount that falls due today, for the "Due Today" tab.
+  double dueTodayAmt = 0;
+
+  /// This entry as the "Due Today" tab counts it: only what is due today.
+  ReceivableResult asDueToday() => ReceivableResult(
+    partyId: partyId,
+    partyName: partyName,
+    type: type,
+    invoiceNo: invoiceNo,
+    invoiceDate: invoiceDate,
+    billAmount: dueTodayAmt,
+    pendingAmt: dueTodayAmt,
+    dueOn: dueOn,
+    dueDays: '0',
+  )..dueTodayAmt = dueTodayAmt;
   String? dueDaysOnBill;
   double? recAmt;
   String? otherAdjustment;
@@ -83,6 +102,7 @@ class ReceivableResult {
     this.pendingAmt,
     this.dueOn,
     this.dueDays,
+    this.ageDays,
     this.dueDaysOnBill,
     this.recAmt,
     this.otherAdjustment,

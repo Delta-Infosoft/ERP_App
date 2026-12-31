@@ -1,6 +1,8 @@
 // report_view_model.dart
 // Dynamic report output from `POST /api/mobile/v1/reports/run`.
 
+import 'package:erp_app/report_view/model/report_note.dart';
+
 enum AmountTone { plain, cr, dr }
 
 AmountTone parseReportTone(Object? v) => switch (v?.toString().toLowerCase()) {
@@ -151,9 +153,9 @@ class ReportRunResponseModel {
   final Map<String, dynamic>? totals;
   final List<ReportFigureModel> kpis;
   final List<ReportChartModel> charts;
-  final List<String> notes;
   final int rowCount;
   final bool truncated;
+  final List<ReportNote> notes;
   final String message;
 
   const ReportRunResponseModel({
@@ -200,7 +202,7 @@ class ReportRunResponseModel {
     ],
     notes: [
       for (final n in json['notes'] as List? ?? const [])
-        if (n != null && n.toString().trim().isNotEmpty) n.toString(),
+        ?ReportNote.from('$n'),
     ],
     rowCount: int.tryParse(json['rowCount']?.toString() ?? '') ?? 0,
     truncated: json['truncated'] == true,

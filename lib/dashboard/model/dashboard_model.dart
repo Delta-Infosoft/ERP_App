@@ -145,9 +145,9 @@ class BootstrapModel {
         for (final y in _maps(json['financialYears'])) ScopeYear.fromJson(y),
       ],
       role: _map(json['user'])['role']?.toString() ?? '',
-      tiles: _maps(_map(menu['home'])['tiles'])
-          .map(HomeTileModel.fromJson)
-          .toList(),
+      tiles: _maps(
+        _map(menu['home'])['tiles'],
+      ).map(HomeTileModel.fromJson).toList(),
       entries: [
         for (final e in _maps(menu['entries']))
           (

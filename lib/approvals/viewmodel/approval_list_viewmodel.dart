@@ -9,6 +9,7 @@ import 'package:erp_app/approvals/repository/approvals_repository.dart';
 import 'package:erp_app/approvals/repository/share_document_pdf.dart';
 import 'package:erp_app/approvals/viewmodel/approvals_viewmodel.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/common/widget/app_loader.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:get/get.dart';
 
@@ -39,6 +40,9 @@ class ApprovalListViewModel extends GetxController {
   ];
 
   final RxBool isLoading = true.obs;
+
+  /// The approved and rejected ones come after the waiting ones.
+  final RxBool isLoadingPast = true.obs;
   final RxBool isSaving = false.obs;
   final RxBool isLoadingDetail = false.obs;
   final RxList<ApprovalDocumentModel> docs = <ApprovalDocumentModel>[].obs;
@@ -48,6 +52,10 @@ class ApprovalListViewModel extends GetxController {
 
   List<ApprovalDocumentModel> get shown =>
       docs.where((d) => d.status == filter.value).toList();
+
+  /// The selected tab is still waiting for its documents.
+  bool get isTabLoading =>
+      filter.value != ApprovalStatus.pending && isLoadingPast.value;
   int countOf(ApprovalStatus s) => docs.where((d) => d.status == s).length;
   ApprovalDocumentModel? byId(String id) =>
       docs.firstWhereOrNull((d) => d.id == id);
@@ -90,19 +98,24 @@ class ApprovalListViewModel extends GetxController {
 
   /// Shows the waiting documents first; past decisions follow when they arrive.
   Future<void> _fetchDocs() async {
-    final all = await _repository.getDocuments(
-      entityType,
-      onWaiting: (waiting) {
-        if (isClosed) return;
-        final ids = {for (final d in waiting) d.id};
-        docs.assignAll([
-          ...waiting,
-          ...docs.where((d) => !d.isPending && !ids.contains(d.id)),
-        ]);
-        isLoading.value = false;
-      },
-    );
-    if (!isClosed) docs.assignAll(all);
+    isLoadingPast.value = true;
+    try {
+      final all = await _repository.getDocuments(
+        entityType,
+        onWaiting: (waiting) {
+          if (isClosed) return;
+          final ids = {for (final d in waiting) d.id};
+          docs.assignAll([
+            ...waiting,
+            ...docs.where((d) => !d.isPending && !ids.contains(d.id)),
+          ]);
+          isLoading.value = false;
+        },
+      );
+      if (!isClosed) docs.assignAll(all);
+    } finally {
+      isLoadingPast.value = false;
+    }
   }
 
   Future<void> loadDetail(String id) async {
@@ -167,8 +180,11 @@ class ApprovalListViewModel extends GetxController {
     if (ids.isEmpty || isSaving.value) return;
     isSaving.value = true;
     try {
-      final res = await _repository.approve(ids, extra: extra);
-      await _afterChange(ids);
+      final res = await withLoader(() async {
+        final res = await _repository.approve(ids, extra: extra);
+        await _afterChange(ids);
+        return res;
+      }, text: 'Approving…');
       AppToast.show(
         res.message.isNotEmpty
             ? res.message
@@ -195,8 +211,11 @@ class ApprovalListViewModel extends GetxController {
     if (ids.isEmpty || remark.trim().isEmpty || isSaving.value) return;
     isSaving.value = true;
     try {
-      final res = await _repository.reject(ids, remark.trim());
-      await _afterChange(ids);
+      final res = await withLoader(() async {
+        final res = await _repository.reject(ids, remark.trim());
+        await _afterChange(ids);
+        return res;
+      }, text: 'Rejecting…');
       AppToast.show(
         res.message.isNotEmpty
             ? res.message

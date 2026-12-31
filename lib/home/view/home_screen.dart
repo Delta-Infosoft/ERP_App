@@ -45,23 +45,32 @@ class _HomeShell extends StatelessWidget {
     Get.put(ApprovalsViewModel());
     Get.put(EntryViewModel());
     final b = AppBrand.of(context);
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: kStatusBarDark,
-      child: Scaffold(
-        backgroundColor: b.background,
-        // A tab is built the first time it is opened, then kept alive (fast start, instant switching).
-        body: Obx(() {
-          final i = vm.currentIndex.value;
-          vm.visited.add(i);
-          return IndexedStack(
-            index: i,
-            children: [
-              for (var t = 0; t < _tabs.length; t++)
-                vm.visited.contains(t) ? _tabs[t] : const SizedBox.shrink(),
-            ],
-          );
-        }),
-        bottomNavigationBar: const BottomNav(),
+    // Back on another tab goes to Home first; on Home it closes the app.
+    return Obx(
+      () => PopScope(
+        canPop: vm.currentIndex.value == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) vm.changeTab(0);
+        },
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: kStatusBarDark,
+          child: Scaffold(
+            backgroundColor: b.background,
+            // A tab is built the first time it is opened, then kept alive (fast start, instant switching).
+            body: Obx(() {
+              final i = vm.currentIndex.value;
+              vm.visited.add(i);
+              return IndexedStack(
+                index: i,
+                children: [
+                  for (var t = 0; t < _tabs.length; t++)
+                    vm.visited.contains(t) ? _tabs[t] : const SizedBox.shrink(),
+                ],
+              );
+            }),
+            bottomNavigationBar: const BottomNav(),
+          ),
+        ),
       ),
     );
   }

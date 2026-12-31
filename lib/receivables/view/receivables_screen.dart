@@ -4,6 +4,7 @@ import 'package:erp_app/CONSTANT/app_features.dart';
 import 'package:erp_app/common/utils/header_inset.dart';
 import 'package:erp_app/common/widget/light_scope.dart';
 import 'package:erp_app/CONSTANT/app_theme.dart';
+import 'package:erp_app/common/widget/app_loader.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:text_scroll/text_scroll.dart';
@@ -38,10 +39,11 @@ class _ReceivablesScreenState extends State<ReceivablesScreen> {
   final List<String> agingFilters = [
     "All",
     "Due Today",
-    ">120",
-    "61-120",
+    "0-30",
     "31-60",
-    "1-30",
+    "61-90",
+    "91-120",
+    ">120",
   ];
 
   @override
@@ -411,6 +413,9 @@ class _ReceivablesScreenState extends State<ReceivablesScreen> {
                     height: 48,
                     padding: EdgeInsets.zero,
                   ),
+                  iconStyleData: controller.isCustomerListLoading.value
+                      ? const IconStyleData(icon: AppLoader(size: 16))
+                      : const IconStyleData(),
                   dropdownStyleData: DropdownStyleData(
                     maxHeight: 350,
                     width: MediaQuery.of(context).size.width - 32,
@@ -646,14 +651,16 @@ class _ReceivablesScreenState extends State<ReceivablesScreen> {
     switch (filter) {
       case "Due Today":
         return controller.dueTodayTotal.value;
-      case ">120":
-        return controller.over120Total.value;
-      case "61-120":
-        return controller.range61to120Total.value;
+      case "0-30":
+        return controller.range0to30Total.value;
       case "31-60":
         return controller.range31to60Total.value;
-      case "1-30":
-        return controller.range1to30Total.value;
+      case "61-90":
+        return controller.range61to90Total.value;
+      case "91-120":
+        return controller.range91to120Total.value;
+      case ">120":
+        return controller.over120Total.value;
       default:
         return 0;
     }

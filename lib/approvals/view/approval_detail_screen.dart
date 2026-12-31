@@ -18,6 +18,7 @@ import 'package:erp_app/approvals/viewmodel/approval_list_viewmodel.dart';
 import 'package:erp_app/common/model/doc_type_model.dart';
 import 'package:erp_app/common/utils/amount_format.dart';
 import 'package:erp_app/common/widget/app_icon.dart';
+import 'package:erp_app/common/widget/app_loader.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/common/widget/app_ui.dart';
 import 'package:erp_app/common/widget/form_widgets.dart';
@@ -36,6 +37,9 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
   late final String _id;
   late final ApprovalListViewModel _vm;
 
+  /// False until the details are asked for, just after the first frame.
+  bool _asked = false;
+
   @override
   void initState() {
     super.initState();
@@ -43,7 +47,11 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
     _code = args['code']?.toString() ?? 'PO';
     _id = args['id']?.toString() ?? '';
     _vm = Get.find<ApprovalListViewModel>(tag: _code);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _vm.loadDetail(_id));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _asked = true);
+      _vm.loadDetail(_id);
+    });
   }
 
   /// What the user is typing for the server's `decisionInput`.
@@ -85,7 +93,31 @@ class _ApprovalDetailScreenState extends State<ApprovalDetailScreen> {
           ? _vm.detail.value
           : null;
       final doc = detail?.request ?? _vm.byId(_id);
-      if (doc == null) return Scaffold(backgroundColor: b.background);
+      if (doc == null) {
+        return Scaffold(
+          backgroundColor: b.background,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DetailHeader(title: d.name),
+              Expanded(
+                child: _vm.isLoadingDetail.value || !_asked
+                    ? const AppLoader()
+                    : TabBody(
+                        onRefresh: () => _vm.loadDetail(_id),
+                        children: [
+                          Text(
+                            'Could not load this document. Pull down to try again.',
+                            textAlign: TextAlign.center,
+                            style: b.font(size: 13, color: b.textMuted),
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        );
+      }
 
       final lines = detail != null ? detail.lines : doc.lines;
       final input = detail?.decisionInput;

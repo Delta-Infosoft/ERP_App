@@ -4,6 +4,7 @@
 import 'package:erp_app/CONSTANT/app_routes.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/common/utils/error_reporter.dart';
+import 'package:erp_app/common/widget/app_loader.dart';
 import 'package:erp_app/common/widget/app_toast.dart';
 import 'package:erp_app/credential/Login/viewmodel/session_viewmodel.dart';
 import 'package:get/get.dart';
@@ -54,5 +55,6 @@ class ProfileViewModel extends GetxController {
   void help() =>
       AppToast.show('Help & support: support desk will call you back');
 
-  Future<void> logout() => SessionViewModel.to.signOut();
+  Future<void> logout() =>
+      withLoader(SessionViewModel.to.signOut, text: 'Logging out…');
 }

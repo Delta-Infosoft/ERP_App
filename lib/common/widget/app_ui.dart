@@ -155,11 +155,15 @@ class SegmentedTabs extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onChanged;
 
+  /// Gives a longer label a wider segment, for labels of uneven length.
+  final bool sizeByText;
+
   const SegmentedTabs({
     super.key,
     required this.labels,
     required this.selected,
     required this.onChanged,
+    this.sizeByText = false,
   });
 
   @override
@@ -176,12 +180,14 @@ class SegmentedTabs extends StatelessWidget {
           for (var i = 0; i < labels.length; i++) ...[
             if (i > 0) const SizedBox(width: 4),
             Expanded(
+              flex: sizeByText ? labels[i].length : 1,
               child: GestureDetector(
                 onTap: () => onChanged(i),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
                   height: 36,
                   alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   decoration: BoxDecoration(
                     color: i == selected ? b.surface : Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
@@ -195,14 +201,17 @@ class SegmentedTabs extends StatelessWidget {
                           ]
                         : null,
                   ),
-                  child: Text(
-                    labels[i],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: b.font(
-                      size: 13,
-                      weight: FontWeight.w600,
-                      color: i == selected ? b.brand : b.textMuted,
+                  // A label too long for its segment shrinks instead of being cut.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      labels[i],
+                      maxLines: 1,
+                      style: b.font(
+                        size: 13,
+                        weight: FontWeight.w600,
+                        color: i == selected ? b.brand : b.textMuted,
+                      ),
                     ),
                   ),
                 ),

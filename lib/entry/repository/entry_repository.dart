@@ -66,7 +66,8 @@ class EntryRepository {
   Future<({List<EntryRecordModel> records, String message})> findRecords({
     required String kind,
     String search = '',
-    int limit = 20,
+    Map<String, dynamic> values = const {},
+    int limit = 50,
   }) async {
     await _ensureScope();
     final json = await _api.post(ApiUrl.recordsFind, {
@@ -74,6 +75,7 @@ class EntryRepository {
       'fiscalYearId': _fiscalYearId,
       'kind': kind,
       'search': search,
+      if (values.isNotEmpty) 'values': values,
       'limit': limit,
     }, auth: true);
     return (

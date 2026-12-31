@@ -118,12 +118,7 @@ class DashboardRepository {
           salesKpi(sales, before),
           _monthKpi('Gross profit', profit, profitBefore),
         ],
-        reportsText: [
-          '${start.reportCount} reports available',
-          if (start.role.isNotEmpty) ' for ${start.role}',
-          if (start.companyName.isNotEmpty) ' in ${start.companyName}',
-          ' · sales trend, top customers and more',
-        ].join(),
+        reportsText: '${start.reportCount} reports available',
       ),
       problem: problem,
     );

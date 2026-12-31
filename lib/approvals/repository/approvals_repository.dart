@@ -6,6 +6,7 @@ import 'package:erp_app/CONSTANT/api_client.dart';
 import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:erp_app/approvals/model/approval_document_model.dart';
 import 'package:erp_app/approvals/model/approval_hub_model.dart';
+import 'package:erp_app/scope/repository/scope_repository.dart';
 import 'package:flutter/foundation.dart';
 
 class ApprovalsRepository {
@@ -27,6 +28,11 @@ class ApprovalsRepository {
 
   /// Approvals tab: pending counts and waiting items from `approvals/dashboard`.
   Future<ApprovalHubModel> getHub() async {
+    // Just after sign-in no company is chosen yet, and without one the server
+    // counts the approvals of every company.
+    if (PrefConfig.isLoggedIn && PrefConfig.companyId.isEmpty) {
+      await ScopeRepository.ids(_api);
+    }
     final json = await _api.post(
       ApiUrl.approvalsDashboard,
       _company,
@@ -70,10 +76,38 @@ class ApprovalsRepository {
       }
     }
 
-    add(await _allPages('mine', entityType));
+    final mine = await _allPages('mine', entityType);
+    add(mine);
     onWaiting?.call(List.of(out));
-    add(await _allPages('history', entityType));
+    final waiting = {
+      for (final raw in mine.whereType<Map>()) _documentKey(raw),
+    };
+    add(_latestPerDocument(await _allPages('history', entityType), waiting));
     return out;
+  }
+
+  /// The document a request is for. Numbers repeat between types and companies.
+  static String _documentKey(Map raw) =>
+      '${raw['entityType']}|${raw['number'] ?? ''}|${raw['company']}';
+
+  /// A document sent for approval again has a new request beside the old one.
+  /// It is listed once: as waiting if it waits, else as its newest request.
+  List<dynamic> _latestPerDocument(List<dynamic> history, Set<String> waiting) {
+    String raised(Map raw) => '${raw['raisedOn'] ?? ''}';
+
+    final newest = <String, String>{};
+    for (final raw in history.whereType<Map>()) {
+      final id = _documentKey(raw);
+      if (raised(raw).compareTo(newest[id] ?? '') > 0) newest[id] = raised(raw);
+    }
+    return [
+      for (final raw in history.whereType<Map>())
+        // Without a number two documents cannot be told apart: keep both.
+        if ('${raw['number'] ?? ''}'.isEmpty ||
+            (!waiting.contains(_documentKey(raw)) &&
+                raised(raw) == (newest[_documentKey(raw)] ?? '')))
+          raw,
+    ];
   }
 
   /// Every page of one view (100 at a time, at most 10 pages).

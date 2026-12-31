@@ -9,6 +9,10 @@ import 'package:erp_app/CONSTANT/prefConfig.dart';
 import 'package:flutter/foundation.dart';
 
 class ScopeRepository {
+  /// Set when the server answers 404 to `documents/print` (older than 1.3.0);
+  /// asked again after the next bootstrap.
+  static bool documentPrintMissing = false;
+
   /// `start/bootstrap` for the chosen company and year. If the server refuses a saved
   /// choice (no longer allowed, year gone), the choice is dropped and the default is used.
   static Future<Map<String, dynamic>> bootstrap(ApiClient api) async {
@@ -62,6 +66,7 @@ class ScopeRepository {
       }
       return json;
     }
+    documentPrintMissing = false;
     ServerUpdate.check(json['api']);
     final company = json['company'];
     final year = json['financialYear'];

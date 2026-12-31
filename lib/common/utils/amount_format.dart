@@ -8,11 +8,16 @@ class AmountFormat {
   static String short(double value) {
     final sign = value < 0 ? '-' : '';
     final v = value.abs();
-    if (v >= 10000000) return '₹$sign${(v / 10000000).toStringAsFixed(2)} Cr';
-    if (v >= 100000) return '₹$sign${(v / 100000).toStringAsFixed(2)} L';
-    if (v >= 1000) return '₹$sign${(v / 1000).toStringAsFixed(2)} K';
+    if (v >= 10000000) return '₹$sign${_cut(v, 10000000)} Cr';
+    if (v >= 100000) return '₹$sign${_cut(v, 100000)} L';
+    if (v >= 1000) return '₹$sign${_cut(v, 1000)} K';
     return '₹$sign${v.toStringAsFixed(0)}';
   }
+
+  /// Two decimals, cut off and not rounded up, as the web shows short amounts.
+  /// The small addition keeps an exact figure (36.77) from reading 36.76.
+  static String _cut(double value, int unit) =>
+      (((value * 100 / unit) + 0.000001).floor() / 100).toStringAsFixed(2);
 
   /// Full amount with Indian grouping: ₹1,07,500
   static String inr(double value) => NumberFormat.currency(
